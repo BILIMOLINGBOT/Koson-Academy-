@@ -1780,1079 +1780,343 @@ function renderFeed(preserveCount = false){
 }
 
 
-/* ================= POST & COMMENT SAVED SETS ================= */
-const savedPosts = new Set((() => {
-    try { const a = JSON.parse(localStorage.getItem(SAVED_KEY)); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
-})());
-function persistSaved(){ try { localStorage.setItem(SAVED_KEY, JSON.stringify([...savedPosts])); } catch {} }
+/* ================= POST DETAIL & COMMENTS ================= */
+const detailOverlay = document.getElementById('detailOverlay');
+const detailInput = document.getElementById('detailInput');
+const detailSend = document.getElementById('detailSend');
+const replyModeBar = document.getElementById('replyModeBar');
+const replyModeCancel = document.getElementById('replyModeCancel');
 
-const savedComments = new Set((() => {
-    try { const a = JSON.parse(localStorage.getItem(SAVED_COMMENTS_KEY)); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
-})());
-function persistSavedComments(){ try { localStorage.setItem(SAVED_COMMENTS_KEY, JSON.stringify([...savedComments])); } catch {} }
+let detailPost = null;
+let detailReplyTargetId = null;
 
-let allFeedPosts = [];
-let renderedPostCount = 0;
-let isLoadingMorePosts = false;
-let feedScrollObserver = null;
-
-function countNestedReplies(c) {
-    let n = 0;
-    const walk = (arr) => (arr || []).forEach(r => { n += 1; walk(r.replies); });
-    walk(c.replies);
-    return n;
-}
-
-function countComments(p){
-    let n = (p.comments || []).length;
-    const walk = (arr) => arr.forEach(c => { n += (c.replies || []).length; if (c.replies) walk(c.replies); });
-    walk(p.comments || []);
-    return n;
-}
-
-function handleShare(entity, postId, commentId){
-    let link = location.origin + location.pathname + '?post=' + encodeURIComponent(postId || entity.id);
-    if (commentId) link += '&comment=' + encodeURIComponent(commentId);
-    if (navigator.share) {
-        navigator.share({ title: 'L.uz', url: link }).catch(() => {});
-    } else if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(link)
-            .then(() => showToast('Havola nusxalandi'))
-            .catch(() => showToast('Havolani nusxalab bo\'lmadi'));
+function updateDetailReplyUI() {
+    if (!detailPost || !detailReplyTargetId) {
+        replyModeBar.style.display = 'none';
+        document.getElementById('detailIsland').classList.remove('reply-mode');
+        detailInput.placeholder = 'Izoh yozish...';
+        return;
+    }
+    const found = findComment(detailPost.comments || [], detailReplyTargetId);
+    if (found) {
+        const author = resolveAuthorInfo(found.comment.userId, found.comment.user, found.comment.avatar);
+        document.getElementById('replyModeText').textContent = `↩ ${author.name} ga javob`;
+        replyModeBar.style.display = 'flex';
+        document.getElementById('detailIsland').classList.add('reply-mode');
+        detailInput.placeholder = `${author.name} ga javob...`;
     } else {
-        showToast('Havolani nusxalab bo\'lmadi');
+        detailReplyTargetId = null;
+        updateDetailReplyUI();
     }
 }
 
-function buildPostActions(p){
-    const actions = document.createElement('div'); actions.className = 'post-actions';
-    const createBtn = (icon, count, cls, clk) => {
-        const b = document.createElement('button'); b.className = 'act-btn ' + cls;
-        b.innerHTML = `${icon}<span class="act-count">${count!==null?count:''}</span>`;
-        if (clk) b.addEventListener('click', clk); return b;
-    };
+replyModeCancel.addEventListener('click', () => {
+    detailReplyTargetId = null;
+    updateDetailReplyUI();
+});
 
-    const likeBtn = createBtn(ICONS.like, p.likes||0, isLiked(p)?'liked':'', async (e)=>{
-        e.stopPropagation();
-        const fresh = PostStore.get(p.id) || p;
-        const copy = { ...fresh, likedBy: [...(fresh.likedBy || [])] };
-        const liked = toggleLikeObj(copy);
-        
-        likeBtn.classList.toggle('liked', liked); 
-        likeBtn.querySelector('.act-count').textContent = copy.likes;
+detailInput.addEventListener('input', () => {
+    detailInput.style.height = 'auto';
+    detailInput.style.height = Math.min(detailInput.scrollHeight, 90) + 'px';
+    detailSend.disabled = detailInput.value.trim().length === 0;
+});
 
-        await PostStore.update(p.id, { likes: copy.likes, likedBy: copy.likedBy });
-        if (liked) sendNotification('like', fresh.userId, fresh.id);
+detailSend.addEventListener('click', async () => {
+    const txt = detailInput.value.trim();
+    if (!txt || !detailPost) return;
+    detailSend.disabled = true;
+
+    const newComm = makeCommentObj(txt, detailReplyTargetId);
+    const res = await addCommentToPost(detailPost.id, newComm, detailReplyTargetId);
+
+    if (res) {
+        detailPost = res.post;
+        if (detailReplyTargetId && res.parent) {
+            pushMyReply({ id: newComm.id, postId: detailPost.id, userId: newComm.userId, user: newComm.user, avatar: newComm.avatar, text: newComm.text, createdAt: newComm.createdAt, postText: detailPost.text });
+            sendNotification('reply', res.parent.userId, detailPost.id, newComm.id);
+        } else {
+            sendNotification('comment', detailPost.userId, detailPost.id, newComm.id);
+        }
+
+        detailInput.value = '';
+        detailInput.style.height = 'auto';
+        detailReplyTargetId = null;
+        updateDetailReplyUI();
+        refreshDetailCommentsOnly();
+        updateSinglePostCard(detailPost.id);
+        showToast(newComm.parentId ? 'Javob qo\'shildi' : 'Izoh qo\'shildi');
+    } else {
+        detailSend.disabled = false;
+    }
+});
+
+/* X (Twitter) uslubida avatarlarni vertikal chiziq bilan bog'lash uchun javoblarni tartiblash */
+function flattenReplies(replies, directParentAuthor = null, depth = 1) {
+    const result = [];
+    (replies || []).forEach(r => {
+        const rAuthor = resolveAuthorInfo(r.userId, r.user, r.avatar);
+        result.push({
+            comment: r,
+            replyToName: depth > 1 ? directParentAuthor : null
+        });
+        if (Array.isArray(r.replies) && r.replies.length > 0) {
+            result.push(...flattenReplies(r.replies, rAuthor.name, depth + 1));
+        }
     });
-
-    const commBtn = createBtn(ICONS.comment, countComments(p), '', (e)=>{ e.stopPropagation(); openPostDetail(p); });
-    const viewBtn = createBtn(ICONS.view, p.views||0, '', (e)=>{ e.stopPropagation(); }); viewBtn.style.cursor='default';
-    const saveBtn = createBtn(ICONS.bookmark, null, savedPosts.has(String(p.id))?'saved':'', (e)=>{
-        e.stopPropagation();
-        const key = String(p.id);
-        if (savedPosts.has(key)) { savedPosts.delete(key); saveBtn.classList.remove('saved'); showToast("Olib tashlandi"); }
-        else { savedPosts.add(key); saveBtn.classList.add('saved'); showToast("Saqlandi"); }
-        persistSaved();
-    });
-    const shareBtn = createBtn(ICONS.share, null, '', (e)=>{ e.stopPropagation(); handleShare(p); });
-
-    actions.append(likeBtn, commBtn, viewBtn, saveBtn, shareBtn); return actions;
+    return result;
 }
 
-function buildPostItem(p, animate = false){
-    const item = document.createElement('div');
-    item.className = 'post-item' + (animate ? ' animate-in' : '');
-    item.dataset.id = p.id;
+function buildCommentRow(c, mode = 'detail', opts = {}) {
+    const { lineUp = false, lineDown = false, replyToName = null } = opts;
+    const row = document.createElement('div');
+    row.className = 'comment-row'
+        + (lineUp ? ' is-reply' : '')
+        + (lineDown ? ' has-next-line' : '');
+    if (detailPost) {
+        row.dataset.pid = String(detailPost.id);
+        row.dataset.cid = String(c.id);
+    }
 
-    const author = resolveAuthorInfo(p.userId, p.user, p.avatar);
-    const postInit = escapeHtml(author.name.charAt(0).toUpperCase());
-    const av = author.avatar ? `<img class="post-avatar" src="${escapeHtml(author.avatar)}" alt="" loading="lazy">` : `<div class="post-avatar-initial">${postInit}</div>`;
+    const author = resolveAuthorInfo(c.userId, c.user, c.avatar);
+    const init = escapeHtml(author.name.charAt(0).toUpperCase());
+    const avHtml = author.avatar
+        ? `<img class="comment-avatar" src="${escapeHtml(author.avatar)}" alt="">`
+        : `<div class="comment-avatar-initial">${init}</div>`;
 
-    let media = '';
-    if (p.type === 'image' && p.image) media = `<img class="post-image" src="${escapeHtml(p.image)}" alt="" loading="lazy">`;
-    else if (p.type === 'video' && p.image) media = `<video class="post-video" src="${escapeHtml(p.image)}" controls playsinline preload="metadata"></video>`;
+    const canManage = String(c.userId) === String(currentUser?.userId) || isSuperAdmin();
+    const moreBtnHtml = canManage
+        ? `<button class="comment-more-btn" aria-label="Izohni boshqarish">${ICONS.more}</button>`
+        : '';
 
-    const canManage = String(p.userId) === String(currentUser?.userId) || isSuperAdmin();
-    const moreBtnHtml = canManage ? `<button class="post-more-btn" aria-label="Boshqarish">${ICONS.more}</button>` : '';
+    const replyCount = countNestedReplies(c);
+    const isCommentSaved = savedComments.has(String(c.id));
 
-    item.innerHTML = `
-        <div style="flex-shrink: 0;" class="post-avatar-wrapper">${av}</div>
-        <div style="flex: 1; min-width: 0;">
-            <div class="post-head-row">
-                <div class="post-head-info">
-                    <div class="post-user">${escapeHtml(author.name)}${getInlineVerifiedBadge(author.userId, p)}</div>
-                    <div class="post-time">${escapeHtml(formatExactTime(p.createdAt || p.time))}</div>
+    row.innerHTML = `
+        <div class="comment-avatar-col">
+            ${lineUp ? '<div class="thread-line-up"></div>' : ''}
+            <div class="c-av-trigger">${avHtml}</div>
+            ${lineDown ? '<div class="thread-line-down"></div>' : ''}
+        </div>
+        <div class="comment-content">
+            <div class="comment-head">
+                <div class="comment-head-info">
+                    <span class="comment-user">${escapeHtml(author.name)}${getInlineVerifiedBadge(author.userId, c)}</span>
+                    <span class="comment-time">${escapeHtml(formatExactTime(c.createdAt))}${c.editedAt ? ' • tahrirlangan' : ''}</span>
                 </div>
                 ${moreBtnHtml}
             </div>
-            ${p.text ? `<div class="post-text">${escapeHtml(p.text)}</div>` : ''}
-            ${media}
-            <div class="post-actions-slot"></div>
+            ${replyToName ? `<div class="comment-reply-to">↩ ${escapeHtml(replyToName)} ga javob</div>` : ''}
+            <div class="comment-text">${escapeHtml(c.text)}</div>
+            <div class="comment-actions">
+                <button class="comment-act c-reply-btn" aria-label="Javob berish">${ICONS.comment}<span>${replyCount || ''}</span></button>
+                <button class="comment-act c-like-btn ${isLiked(c) ? 'liked' : ''}" aria-label="Layk">${ICONS.like}<span>${c.likes || 0}</span></button>
+                <button class="comment-act c-view-btn" aria-label="Ko'rishlar" style="cursor:default">${ICONS.view}<span class="c-view-count">${c.views || 0}</span></button>
+                <button class="comment-act c-save-btn ${isCommentSaved ? 'saved' : ''}" aria-label="Saqlash">${ICONS.bookmark}</button>
+                <button class="comment-act c-share-btn" aria-label="Ulashish">${ICONS.share}</button>
+            </div>
         </div>
     `;
 
-    item.querySelector('.post-actions-slot').appendChild(buildPostActions(p));
+    // Profilga o'tish
+    row.querySelector('.c-av-trigger').addEventListener('click', (e) => { e.stopPropagation(); goToProfile(author.userId); });
+    row.querySelector('.comment-user').addEventListener('click', (e) => { e.stopPropagation(); goToProfile(author.userId); });
 
-    item.querySelector('.post-avatar-wrapper').addEventListener('click', (e) => { e.stopPropagation(); goToProfile(author.userId); });
-    item.querySelector('.post-user').addEventListener('click', (e) => { e.stopPropagation(); goToProfile(author.userId); });
-    const moreBtn = item.querySelector('.post-more-btn');
+    // O'ng yuqori burchakdagi ••• tugmasi
+    const moreBtn = row.querySelector('.comment-more-btn');
     if (moreBtn) {
-        moreBtn.addEventListener('click', (e) => { e.stopPropagation(); openPostMenu(p); });
-    }
-    item.addEventListener('click', (e) => { if (e.target.closest('.act-btn') || e.target.closest('.post-more-btn') || e.target.tagName === 'VIDEO') return; openPostDetail(p); });
-
-    viewIO.observe(item);
-    return item;
-}
-
-function updateSinglePostCard(postId) {
-    const post = PostStore.get(postId);
-    const existingEl = document.querySelector(`.post-item[data-id="${CSS.escape(String(postId))}"]`);
-    if (!post || !existingEl) return;
-
-    const textEl = existingEl.querySelector('.post-text');
-    if (post.text) {
-        if (textEl) textEl.textContent = post.text;
-    } else if (textEl) {
-        textEl.remove();
+        moreBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openCommentMenu(c);
+        });
     }
 
-    const slot = existingEl.querySelector('.post-actions-slot');
-    if (slot) {
-        slot.innerHTML = '';
-        slot.appendChild(buildPostActions(post));
-    }
-}
-
-function syncFeedIncremental() {
-    const feed = document.getElementById('feed');
-    if (!feed) return;
-    allFeedPosts = PostStore.all();
-
-    if (allFeedPosts.length === 0) {
-        feed.innerHTML = '<div class="empty">Hali post yo\'q.<br>Pastdagi "+ Post" tugmasi orqali birinchi postni yarating.</div>';
-        renderedPostCount = 0;
-        return;
-    }
-
-    if (feed.querySelector('.empty')) {
-        renderFeed(false);
-        return;
-    }
-
-    const existingMap = new Map();
-    feed.querySelectorAll('.post-item').forEach(el => existingMap.set(String(el.dataset.id), el));
-
-    const currentIds = new Set(allFeedPosts.map(p => String(p.id)));
-    existingMap.forEach((el, id) => {
-        if (!currentIds.has(id)) {
-            el.remove();
-            renderedPostCount = Math.max(0, renderedPostCount - 1);
-        }
-    });
-
-    const topPosts = allFeedPosts.slice(0, Math.max(FEED_BATCH_SIZE, renderedPostCount));
-    for (let i = topPosts.length - 1; i >= 0; i--) {
-        const p = topPosts[i];
-        const pid = String(p.id);
-        if (existingMap.has(pid)) {
-            updateSinglePostCard(pid);
+    // 1. Reply tugmasi
+    row.querySelector('.c-reply-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (mode === 'cd-main' || mode === 'cd-reply') {
+            cdReplyTargetId = c.id;
+            updateCdReplyModeUI();
+            commentDetailInput.focus();
         } else {
-            const newNode = buildPostItem(p, true);
-            feed.insertBefore(newNode, feed.firstChild);
-            renderedPostCount++;
+            detailReplyTargetId = c.id;
+            updateDetailReplyUI();
+            detailInput.focus();
         }
-    }
-}
-
-function appendNextFeedBatch(){
-    const feed = document.getElementById('feed');
-    const loader = document.getElementById('feedLoader');
-    const nextBatch = allFeedPosts.slice(renderedPostCount, renderedPostCount + FEED_BATCH_SIZE);
-
-    if (nextBatch.length > 0) {
-        const fragment = document.createDocumentFragment();
-        nextBatch.forEach(p => fragment.appendChild(buildPostItem(p, true)));
-        feed.appendChild(fragment);
-        renderedPostCount += nextBatch.length;
-    }
-
-    if (renderedPostCount >= allFeedPosts.length) {
-        loader.classList.remove('active');
-        if (feedScrollObserver) { feedScrollObserver.disconnect(); feedScrollObserver = null; }
-    } else {
-        loader.classList.add('active');
-    }
-}
-
-function initInfiniteScrollObserver(){
-    if (feedScrollObserver) { feedScrollObserver.disconnect(); feedScrollObserver = null; }
-    const loader = document.getElementById('feedLoader');
-    if (renderedPostCount >= allFeedPosts.length) {
-        loader.classList.remove('active');
-        return;
-    }
-
-    loader.classList.add('active');
-    feedScrollObserver = new IntersectionObserver((entries) => {
-        const entry = entries[0];
-        if (entry && entry.isIntersecting && !isLoadingMorePosts && renderedPostCount < allFeedPosts.length) {
-            isLoadingMorePosts = true;
-            setTimeout(() => {
-                appendNextFeedBatch();
-                isLoadingMorePosts = false;
-            }, 250);
-        }
-    }, { root: null, rootMargin: '120px', threshold: 0.05 });
-
-    feedScrollObserver.observe(loader);
-}
-
-function renderFeed(preserveCount = false){
-    const feed = document.getElementById('feed');
-    const loader = document.getElementById('feedLoader');
-
-    if (!PostStore._isLoaded) {
-        feed.innerHTML = buildSkeletonCardHTML(false) + buildSkeletonCardHTML(true) + buildSkeletonCardHTML(false);
-        return;
-    }
-
-    if (PostStore._hasError) {
-        loader.classList.remove('active');
-        feed.innerHTML = '<div class="empty">Server bilan bog\'lanib bo\'lmadi.<br>Internet aloqasini tekshirib, sahifani yangilang.</div>';
-        return;
-    }
-
-    const targetCount = preserveCount ? Math.max(FEED_BATCH_SIZE, renderedPostCount) : FEED_BATCH_SIZE;
-    const y = window.scrollY;
-
-    allFeedPosts = PostStore.all();
-    viewIO.disconnect();
-    feed.innerHTML = '';
-    renderedPostCount = 0;
-    isLoadingMorePosts = false;
-
-    if (allFeedPosts.length === 0) {
-        loader.classList.remove('active');
-        feed.innerHTML = '<div class="empty">Hali post yo\'q.<br>Pastdagi "+ Post" tugmasi orqali birinchi postni yarating.</div>';
-        return;
-    }
-
-    const initialPosts = allFeedPosts.slice(0, targetCount);
-    const fragment = document.createDocumentFragment();
-    initialPosts.forEach(p => fragment.appendChild(buildPostItem(p, !preserveCount)));
-    feed.appendChild(fragment);
-    renderedPostCount = initialPosts.length;
-
-    initInfiniteScrollObserver();
-    if (preserveCount) window.scrollTo(0, y);
-}
-
-/* ================= POST & COMMENT SAVED SETS ================= */
-const savedPosts = new Set((() => {
-    try { const a = JSON.parse(localStorage.getItem(SAVED_KEY)); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
-})());
-function persistSaved(){ try { localStorage.setItem(SAVED_KEY, JSON.stringify([...savedPosts])); } catch {} }
-
-const savedComments = new Set((() => {
-    try { const a = JSON.parse(localStorage.getItem(SAVED_COMMENTS_KEY)); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
-})());
-function persistSavedComments(){ try { localStorage.setItem(SAVED_COMMENTS_KEY, JSON.stringify([...savedComments])); } catch {} }
-
-let allFeedPosts = [];
-let renderedPostCount = 0;
-let isLoadingMorePosts = false;
-let feedScrollObserver = null;
-
-function countNestedReplies(c) {
-    let n = 0;
-    const walk = (arr) => (arr || []).forEach(r => { n += 1; walk(r.replies); });
-    walk(c.replies);
-    return n;
-}
-
-function countComments(p){
-    let n = (p.comments || []).length;
-    const walk = (arr) => arr.forEach(c => { n += (c.replies || []).length; if (c.replies) walk(c.replies); });
-    walk(p.comments || []);
-    return n;
-}
-
-function handleShare(entity, postId, commentId){
-    let link = location.origin + location.pathname + '?post=' + encodeURIComponent(postId || entity.id);
-    if (commentId) link += '&comment=' + encodeURIComponent(commentId);
-    if (navigator.share) {
-        navigator.share({ title: 'L.uz', url: link }).catch(() => {});
-    } else if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(link)
-            .then(() => showToast('Havola nusxalandi'))
-            .catch(() => showToast('Havolani nusxalab bo\'lmadi'));
-    } else {
-        showToast('Havolani nusxalab bo\'lmadi');
-    }
-}
-
-function buildPostActions(p){
-    const actions = document.createElement('div'); actions.className = 'post-actions';
-    const createBtn = (icon, count, cls, clk) => {
-        const b = document.createElement('button'); b.className = 'act-btn ' + cls;
-        b.innerHTML = `${icon}<span class="act-count">${count!==null?count:''}</span>`;
-        if (clk) b.addEventListener('click', clk); return b;
-    };
-
-    const likeBtn = createBtn(ICONS.like, p.likes||0, isLiked(p)?'liked':'', async (e)=>{
-        e.stopPropagation();
-        const fresh = PostStore.get(p.id) || p;
-        const copy = { ...fresh, likedBy: [...(fresh.likedBy || [])] };
-        const liked = toggleLikeObj(copy);
-        
-        likeBtn.classList.toggle('liked', liked); 
-        likeBtn.querySelector('.act-count').textContent = copy.likes;
-
-        await PostStore.update(p.id, { likes: copy.likes, likedBy: copy.likedBy });
-        if (liked) sendNotification('like', fresh.userId, fresh.id);
     });
 
-    const commBtn = createBtn(ICONS.comment, countComments(p), '', (e)=>{ e.stopPropagation(); openPostDetail(p); });
-    const viewBtn = createBtn(ICONS.view, p.views||0, '', (e)=>{ e.stopPropagation(); }); viewBtn.style.cursor='default';
-    const saveBtn = createBtn(ICONS.bookmark, null, savedPosts.has(String(p.id))?'saved':'', (e)=>{
+    // 2. Like tugmasi (rangli faol holat: #ff2d55)
+    const likeBtn = row.querySelector('.c-like-btn');
+    likeBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        const key = String(p.id);
-        if (savedPosts.has(key)) { savedPosts.delete(key); saveBtn.classList.remove('saved'); showToast("Olib tashlandi"); }
-        else { savedPosts.add(key); saveBtn.classList.add('saved'); showToast("Saqlandi"); }
-        persistSaved();
-    });
-    const shareBtn = createBtn(ICONS.share, null, '', (e)=>{ e.stopPropagation(); handleShare(p); });
+        if (!detailPost) return;
+        const fresh = PostStore.get(detailPost.id);
+        if (!fresh) return;
+        const commentsCopy = JSON.parse(JSON.stringify(fresh.comments || []));
+        const found = findComment(commentsCopy, c.id);
+        if (!found) return;
 
-    actions.append(likeBtn, commBtn, viewBtn, saveBtn, shareBtn); return actions;
+        const liked = toggleLikeObj(found.comment);
+        likeBtn.classList.toggle('liked', liked);
+        likeBtn.querySelector('span').textContent = found.comment.likes;
+
+        await PostStore.update(detailPost.id, { comments: commentsCopy });
+        if (liked) sendNotification('like', found.comment.userId, detailPost.id, found.comment.id);
+    });
+
+    // 3. Views tugmasi
+    row.querySelector('.c-view-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+    });
+
+    // 4. Save tugmasi (rangli faol holat: #ffd60a)
+    const saveBtn = row.querySelector('.c-save-btn');
+    saveBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const key = String(c.id);
+        if (savedComments.has(key)) {
+            savedComments.delete(key);
+            saveBtn.classList.remove('saved');
+            showToast('Olib tashlandi');
+        } else {
+            savedComments.add(key);
+            saveBtn.classList.add('saved');
+            showToast('Saqlandi');
+        }
+        persistSavedComments();
+    });
+
+    // 5. Share tugmasi
+    row.querySelector('.c-share-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (detailPost) handleShare(c, detailPost.id, c.id);
+    });
+
+    // Izoh ustiga bosilganda izoh oynasini ochish
+    row.addEventListener('click', (e) => {
+        if (e.target.closest('button') || e.target.closest('.c-av-trigger') || e.target.closest('.comment-user')) return;
+        if (mode === 'detail' || mode === 'cd-reply') {
+            openCommentDetail(c.id);
+        }
+    });
+
+    if (detailPost) commentViewIO.observe(row);
+    return row;
 }
 
-function buildPostItem(p, animate = false){
-    const item = document.createElement('div');
-    item.className = 'post-item' + (animate ? ' animate-in' : '');
-    item.dataset.id = p.id;
+function renderCommentThread(c) {
+    const thread = document.createElement('div');
+    thread.className = 'comment-thread';
 
-    const author = resolveAuthorInfo(p.userId, p.user, p.avatar);
-    const postInit = escapeHtml(author.name.charAt(0).toUpperCase());
-    const av = author.avatar ? `<img class="post-avatar" src="${escapeHtml(author.avatar)}" alt="" loading="lazy">` : `<div class="post-avatar-initial">${postInit}</div>`;
+    const rootAuthor = resolveAuthorInfo(c.userId, c.user, c.avatar);
+    const flatReplies = flattenReplies(c.replies || [], rootAuthor.name, 1);
+    const hasReplies = flatReplies.length > 0;
+
+    // Asosiy izoh: agar javoblari bo'lsa, pastga vertikal chiziq tushadi
+    thread.appendChild(buildCommentRow(c, 'detail', {
+        lineUp: false,
+        lineDown: hasReplies
+    }));
+
+    if (hasReplies) {
+        const repBox = document.createElement('div');
+        repBox.className = 'comment-replies';
+        flatReplies.forEach((item, idx) => {
+            const isLast = idx === flatReplies.length - 1;
+            repBox.appendChild(buildCommentRow(item.comment, 'detail', {
+                lineUp: true,
+                lineDown: !isLast,
+                replyToName: item.replyToName
+            }));
+        });
+        thread.appendChild(repBox);
+    }
+    return thread;
+}
+
+function renderDetailHeaderPost() {
+    if (!detailPost) return;
+    const box = document.getElementById('detailPostBox');
+    const author = resolveAuthorInfo(detailPost.userId, detailPost.user, detailPost.avatar);
+    const init = escapeHtml(author.name.charAt(0).toUpperCase());
+    const av = author.avatar ? `<img class="post-avatar" src="${escapeHtml(author.avatar)}" alt="">` : `<div class="post-avatar-initial">${init}</div>`;
 
     let media = '';
-    if (p.type === 'image' && p.image) media = `<img class="post-image" src="${escapeHtml(p.image)}" alt="" loading="lazy">`;
-    else if (p.type === 'video' && p.image) media = `<video class="post-video" src="${escapeHtml(p.image)}" controls playsinline preload="metadata"></video>`;
+    if (detailPost.type === 'image' && detailPost.image) media = `<img class="detail-image" src="${escapeHtml(detailPost.image)}" alt="">`;
+    else if (detailPost.type === 'video' && detailPost.image) media = `<video class="detail-video" src="${escapeHtml(detailPost.image)}" controls playsinline></video>`;
 
-    const canManage = String(p.userId) === String(currentUser?.userId) || isSuperAdmin();
-    const moreBtnHtml = canManage ? `<button class="post-more-btn" aria-label="Boshqarish">${ICONS.more}</button>` : '';
-
-    item.innerHTML = `
-        <div style="flex-shrink: 0;" class="post-avatar-wrapper">${av}</div>
-        <div style="flex: 1; min-width: 0;">
-            <div class="post-head-row">
+    box.innerHTML = `
+        <div class="detail-post">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+                <div class="d-av-link">${av}</div>
                 <div class="post-head-info">
-                    <div class="post-user">${escapeHtml(author.name)}${getInlineVerifiedBadge(author.userId, p)}</div>
-                    <div class="post-time">${escapeHtml(formatExactTime(p.createdAt || p.time))}</div>
+                    <div class="post-user d-user-link">${escapeHtml(author.name)}${getInlineVerifiedBadge(author.userId, detailPost)}</div>
+                    <div class="post-time">${escapeHtml(formatExactTime(detailPost.createdAt))}</div>
                 </div>
-                ${moreBtnHtml}
             </div>
-            ${p.text ? `<div class="post-text">${escapeHtml(p.text)}</div>` : ''}
+            ${detailPost.text ? `<div class="detail-text">${escapeHtml(detailPost.text)}</div>` : ''}
             ${media}
-            <div class="post-actions-slot"></div>
+            <div id="detailActionsSlot"></div>
         </div>
     `;
-
-    item.querySelector('.post-actions-slot').appendChild(buildPostActions(p));
-
-    item.querySelector('.post-avatar-wrapper').addEventListener('click', (e) => { e.stopPropagation(); goToProfile(author.userId); });
-    item.querySelector('.post-user').addEventListener('click', (e) => { e.stopPropagation(); goToProfile(author.userId); });
-    const moreBtn = item.querySelector('.post-more-btn');
-    if (moreBtn) {
-        moreBtn.addEventListener('click', (e) => { e.stopPropagation(); openPostMenu(p); });
-    }
-    item.addEventListener('click', (e) => { if (e.target.closest('.act-btn') || e.target.closest('.post-more-btn') || e.target.tagName === 'VIDEO') return; openPostDetail(p); });
-
-    viewIO.observe(item);
-    return item;
+    box.querySelector('.d-av-link').addEventListener('click', () => goToProfile(author.userId));
+    box.querySelector('.d-user-link').addEventListener('click', () => goToProfile(author.userId));
+    box.querySelector('#detailActionsSlot').appendChild(buildPostActions(detailPost));
 }
 
-function updateSinglePostCard(postId) {
-    const post = PostStore.get(postId);
-    const existingEl = document.querySelector(`.post-item[data-id="${CSS.escape(String(postId))}"]`);
-    if (!post || !existingEl) return;
+function refreshDetailCommentsOnly() {
+    if (!detailPost) return;
+    const list = document.getElementById('detailCommentsList');
+    const title = document.getElementById('detailCommTitle');
+    const comments = detailPost.comments || [];
+    title.textContent = `Izohlar (${countComments(detailPost)})`;
+    list.innerHTML = '';
 
-    const textEl = existingEl.querySelector('.post-text');
-    if (post.text) {
-        if (textEl) textEl.textContent = post.text;
-    } else if (textEl) {
-        textEl.remove();
+    if (comments.length === 0) {
+        list.innerHTML = '<div style="color:#8e8e93;font-size:14px;padding:12px 0">Hali izohlar yo\'q. Birinchi bo\'lib fikr bildiring.</div>';
+    } else {
+        comments.forEach(c => list.appendChild(renderCommentThread(c)));
     }
 
-    const slot = existingEl.querySelector('.post-actions-slot');
+    const slot = document.getElementById('detailActionsSlot');
     if (slot) {
         slot.innerHTML = '';
-        slot.appendChild(buildPostActions(post));
+        slot.appendChild(buildPostActions(detailPost));
+    }
+
+    if (commentDetailOverlay.classList.contains('show') && activeCommentId) {
+        renderCommentDetail();
     }
 }
 
-function syncFeedIncremental() {
-    const feed = document.getElementById('feed');
-    if (!feed) return;
-    allFeedPosts = PostStore.all();
+function openPostDetail(p) {
+    detailPost = PostStore.get(p.id) || p;
+    detailReplyTargetId = null;
+    detailInput.value = '';
+    detailInput.style.height = 'auto';
+    detailSend.disabled = true;
 
-    if (allFeedPosts.length === 0) {
-        feed.innerHTML = '<div class="empty">Hali post yo\'q.<br>Pastdagi "+ Post" tugmasi orqali birinchi postni yarating.</div>';
-        renderedPostCount = 0;
-        return;
-    }
+    renderDetailHeaderPost();
+    refreshDetailCommentsOnly();
+    updateDetailReplyUI();
 
-    if (feed.querySelector('.empty')) {
-        renderFeed(false);
-        return;
-    }
-
-    const existingMap = new Map();
-    feed.querySelectorAll('.post-item').forEach(el => existingMap.set(String(el.dataset.id), el));
-
-    const currentIds = new Set(allFeedPosts.map(p => String(p.id)));
-    existingMap.forEach((el, id) => {
-        if (!currentIds.has(id)) {
-            el.remove();
-            renderedPostCount = Math.max(0, renderedPostCount - 1);
-        }
-    });
-
-    const topPosts = allFeedPosts.slice(0, Math.max(FEED_BATCH_SIZE, renderedPostCount));
-    for (let i = topPosts.length - 1; i >= 0; i--) {
-        const p = topPosts[i];
-        const pid = String(p.id);
-        if (existingMap.has(pid)) {
-            updateSinglePostCard(pid);
-        } else {
-            const newNode = buildPostItem(p, true);
-            feed.insertBefore(newNode, feed.firstChild);
-            renderedPostCount++;
-        }
-    }
+    detailOverlay.classList.add('show');
+    document.getElementById('detailScroll').scrollTop = 0;
+    updateBackButton();
 }
 
-function appendNextFeedBatch(){
-    const feed = document.getElementById('feed');
-    const loader = document.getElementById('feedLoader');
-    const nextBatch = allFeedPosts.slice(renderedPostCount, renderedPostCount + FEED_BATCH_SIZE);
-
-    if (nextBatch.length > 0) {
-        const fragment = document.createDocumentFragment();
-        nextBatch.forEach(p => fragment.appendChild(buildPostItem(p, true)));
-        feed.appendChild(fragment);
-        renderedPostCount += nextBatch.length;
-    }
-
-    if (renderedPostCount >= allFeedPosts.length) {
-        loader.classList.remove('active');
-        if (feedScrollObserver) { feedScrollObserver.disconnect(); feedScrollObserver = null; }
-    } else {
-        loader.classList.add('active');
-    }
+function closePostDetail() {
+    const closedId = detailPost?.id;
+    detailOverlay.classList.remove('show');
+    detailInput.value = '';
+    detailInput.style.height = 'auto';
+    detailReplyTargetId = null;
+    detailPost = null;
+    if (closedId) updateSinglePostCard(closedId);
+    updateBackButton();
 }
 
-function initInfiniteScrollObserver(){
-    if (feedScrollObserver) { feedScrollObserver.disconnect(); feedScrollObserver = null; }
-    const loader = document.getElementById('feedLoader');
-    if (renderedPostCount >= allFeedPosts.length) {
-        loader.classList.remove('active');
-        return;
-    }
+document.getElementById('detailBackBtn').addEventListener('click', closePostDetail);
 
-    loader.classList.add('active');
-    feedScrollObserver = new IntersectionObserver((entries) => {
-        const entry = entries[0];
-        if (entry && entry.isIntersecting && !isLoadingMorePosts && renderedPostCount < allFeedPosts.length) {
-            isLoadingMorePosts = true;
-            setTimeout(() => {
-                appendNextFeedBatch();
-                isLoadingMorePosts = false;
-            }, 250);
-        }
-    }, { root: null, rootMargin: '120px', threshold: 0.05 });
-
-    feedScrollObserver.observe(loader);
-}
-
-function renderFeed(preserveCount = false){
-    const feed = document.getElementById('feed');
-    const loader = document.getElementById('feedLoader');
-
-    if (!PostStore._isLoaded) {
-        feed.innerHTML = buildSkeletonCardHTML(false) + buildSkeletonCardHTML(true) + buildSkeletonCardHTML(false);
-        return;
-    }
-
-    if (PostStore._hasError) {
-        loader.classList.remove('active');
-        feed.innerHTML = '<div class="empty">Server bilan bog\'lanib bo\'lmadi.<br>Internet aloqasini tekshirib, sahifani yangilang.</div>';
-        return;
-    }
-
-    const targetCount = preserveCount ? Math.max(FEED_BATCH_SIZE, renderedPostCount) : FEED_BATCH_SIZE;
-    const y = window.scrollY;
-
-    allFeedPosts = PostStore.all();
-    viewIO.disconnect();
-    feed.innerHTML = '';
-    renderedPostCount = 0;
-    isLoadingMorePosts = false;
-
-    if (allFeedPosts.length === 0) {
-        loader.classList.remove('active');
-        feed.innerHTML = '<div class="empty">Hali post yo\'q.<br>Pastdagi "+ Post" tugmasi orqali birinchi postni yarating.</div>';
-        return;
-    }
-
-    const initialPosts = allFeedPosts.slice(0, targetCount);
-    const fragment = document.createDocumentFragment();
-    initialPosts.forEach(p => fragment.appendChild(buildPostItem(p, !preserveCount)));
-    feed.appendChild(fragment);
-    renderedPostCount = initialPosts.length;
-
-    initInfiniteScrollObserver();
-    if (preserveCount) window.scrollTo(0, y);
-}
-
-
-/* ================= POST & COMMENT SAVED SETS ================= */
-const savedPosts = new Set((() => {
-    try { const a = JSON.parse(localStorage.getItem(SAVED_KEY)); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
-})());
-function persistSaved(){ try { localStorage.setItem(SAVED_KEY, JSON.stringify([...savedPosts])); } catch {} }
-
-const savedComments = new Set((() => {
-    try { const a = JSON.parse(localStorage.getItem(SAVED_COMMENTS_KEY)); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
-})());
-function persistSavedComments(){ try { localStorage.setItem(SAVED_COMMENTS_KEY, JSON.stringify([...savedComments])); } catch {} }
-
-let allFeedPosts = [];
-let renderedPostCount = 0;
-let isLoadingMorePosts = false;
-let feedScrollObserver = null;
-
-function countNestedReplies(c) {
-    let n = 0;
-    const walk = (arr) => (arr || []).forEach(r => { n += 1; walk(r.replies); });
-    walk(c.replies);
-    return n;
-}
-
-function countComments(p){
-    let n = (p.comments || []).length;
-    const walk = (arr) => arr.forEach(c => { n += (c.replies || []).length; if (c.replies) walk(c.replies); });
-    walk(p.comments || []);
-    return n;
-}
-
-function handleShare(entity, postId, commentId){
-    let link = location.origin + location.pathname + '?post=' + encodeURIComponent(postId || entity.id);
-    if (commentId) link += '&comment=' + encodeURIComponent(commentId);
-    if (navigator.share) {
-        navigator.share({ title: 'L.uz', url: link }).catch(() => {});
-    } else if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(link)
-            .then(() => showToast('Havola nusxalandi'))
-            .catch(() => showToast('Havolani nusxalab bo\'lmadi'));
-    } else {
-        showToast('Havolani nusxalab bo\'lmadi');
-    }
-}
-
-function buildPostActions(p){
-    const actions = document.createElement('div'); actions.className = 'post-actions';
-    const createBtn = (icon, count, cls, clk) => {
-        const b = document.createElement('button'); b.className = 'act-btn ' + cls;
-        b.innerHTML = `${icon}<span class="act-count">${count!==null?count:''}</span>`;
-        if (clk) b.addEventListener('click', clk); return b;
-    };
-
-    const likeBtn = createBtn(ICONS.like, p.likes||0, isLiked(p)?'liked':'', async (e)=>{
-        e.stopPropagation();
-        const fresh = PostStore.get(p.id) || p;
-        const copy = { ...fresh, likedBy: [...(fresh.likedBy || [])] };
-        const liked = toggleLikeObj(copy);
-        
-        likeBtn.classList.toggle('liked', liked); 
-        likeBtn.querySelector('.act-count').textContent = copy.likes;
-
-        await PostStore.update(p.id, { likes: copy.likes, likedBy: copy.likedBy });
-        if (liked) sendNotification('like', fresh.userId, fresh.id);
-    });
-
-    const commBtn = createBtn(ICONS.comment, countComments(p), '', (e)=>{ e.stopPropagation(); openPostDetail(p); });
-    const viewBtn = createBtn(ICONS.view, p.views||0, '', (e)=>{ e.stopPropagation(); }); viewBtn.style.cursor='default';
-    const saveBtn = createBtn(ICONS.bookmark, null, savedPosts.has(String(p.id))?'saved':'', (e)=>{
-        e.stopPropagation();
-        const key = String(p.id);
-        if (savedPosts.has(key)) { savedPosts.delete(key); saveBtn.classList.remove('saved'); showToast("Olib tashlandi"); }
-        else { savedPosts.add(key); saveBtn.classList.add('saved'); showToast("Saqlandi"); }
-        persistSaved();
-    });
-    const shareBtn = createBtn(ICONS.share, null, '', (e)=>{ e.stopPropagation(); handleShare(p); });
-
-    actions.append(likeBtn, commBtn, viewBtn, saveBtn, shareBtn); return actions;
-}
-
-function buildPostItem(p, animate = false){
-    const item = document.createElement('div');
-    item.className = 'post-item' + (animate ? ' animate-in' : '');
-    item.dataset.id = p.id;
-
-    const author = resolveAuthorInfo(p.userId, p.user, p.avatar);
-    const postInit = escapeHtml(author.name.charAt(0).toUpperCase());
-    const av = author.avatar ? `<img class="post-avatar" src="${escapeHtml(author.avatar)}" alt="" loading="lazy">` : `<div class="post-avatar-initial">${postInit}</div>`;
-
-    let media = '';
-    if (p.type === 'image' && p.image) media = `<img class="post-image" src="${escapeHtml(p.image)}" alt="" loading="lazy">`;
-    else if (p.type === 'video' && p.image) media = `<video class="post-video" src="${escapeHtml(p.image)}" controls playsinline preload="metadata"></video>`;
-
-    const canManage = String(p.userId) === String(currentUser?.userId) || isSuperAdmin();
-    const moreBtnHtml = canManage ? `<button class="post-more-btn" aria-label="Boshqarish">${ICONS.more}</button>` : '';
-
-    item.innerHTML = `
-        <div style="flex-shrink: 0;" class="post-avatar-wrapper">${av}</div>
-        <div style="flex: 1; min-width: 0;">
-            <div class="post-head-row">
-                <div class="post-head-info">
-                    <div class="post-user">${escapeHtml(author.name)}${getInlineVerifiedBadge(author.userId, p)}</div>
-                    <div class="post-time">${escapeHtml(formatExactTime(p.createdAt || p.time))}</div>
-                </div>
-                ${moreBtnHtml}
-            </div>
-            ${p.text ? `<div class="post-text">${escapeHtml(p.text)}</div>` : ''}
-            ${media}
-            <div class="post-actions-slot"></div>
-        </div>
-    `;
-
-    item.querySelector('.post-actions-slot').appendChild(buildPostActions(p));
-
-    item.querySelector('.post-avatar-wrapper').addEventListener('click', (e) => { e.stopPropagation(); goToProfile(author.userId); });
-    item.querySelector('.post-user').addEventListener('click', (e) => { e.stopPropagation(); goToProfile(author.userId); });
-    const moreBtn = item.querySelector('.post-more-btn');
-    if (moreBtn) {
-        moreBtn.addEventListener('click', (e) => { e.stopPropagation(); openPostMenu(p); });
-    }
-    item.addEventListener('click', (e) => { if (e.target.closest('.act-btn') || e.target.closest('.post-more-btn') || e.target.tagName === 'VIDEO') return; openPostDetail(p); });
-
-    viewIO.observe(item);
-    return item;
-}
-
-function updateSinglePostCard(postId) {
-    const post = PostStore.get(postId);
-    const existingEl = document.querySelector(`.post-item[data-id="${CSS.escape(String(postId))}"]`);
-    if (!post || !existingEl) return;
-
-    const textEl = existingEl.querySelector('.post-text');
-    if (post.text) {
-        if (textEl) textEl.textContent = post.text;
-    } else if (textEl) {
-        textEl.remove();
-    }
-
-    const slot = existingEl.querySelector('.post-actions-slot');
-    if (slot) {
-        slot.innerHTML = '';
-        slot.appendChild(buildPostActions(post));
-    }
-}
-
-function syncFeedIncremental() {
-    const feed = document.getElementById('feed');
-    if (!feed) return;
-    allFeedPosts = PostStore.all();
-
-    if (allFeedPosts.length === 0) {
-        feed.innerHTML = '<div class="empty">Hali post yo\'q.<br>Pastdagi "+ Post" tugmasi orqali birinchi postni yarating.</div>';
-        renderedPostCount = 0;
-        return;
-    }
-
-    if (feed.querySelector('.empty')) {
-        renderFeed(false);
-        return;
-    }
-
-    const existingMap = new Map();
-    feed.querySelectorAll('.post-item').forEach(el => existingMap.set(String(el.dataset.id), el));
-
-    const currentIds = new Set(allFeedPosts.map(p => String(p.id)));
-    existingMap.forEach((el, id) => {
-        if (!currentIds.has(id)) {
-            el.remove();
-            renderedPostCount = Math.max(0, renderedPostCount - 1);
-        }
-    });
-
-    const topPosts = allFeedPosts.slice(0, Math.max(FEED_BATCH_SIZE, renderedPostCount));
-    for (let i = topPosts.length - 1; i >= 0; i--) {
-        const p = topPosts[i];
-        const pid = String(p.id);
-        if (existingMap.has(pid)) {
-            updateSinglePostCard(pid);
-        } else {
-            const newNode = buildPostItem(p, true);
-            feed.insertBefore(newNode, feed.firstChild);
-            renderedPostCount++;
-        }
-    }
-}
-
-function appendNextFeedBatch(){
-    const feed = document.getElementById('feed');
-    const loader = document.getElementById('feedLoader');
-    const nextBatch = allFeedPosts.slice(renderedPostCount, renderedPostCount + FEED_BATCH_SIZE);
-
-    if (nextBatch.length > 0) {
-        const fragment = document.createDocumentFragment();
-        nextBatch.forEach(p => fragment.appendChild(buildPostItem(p, true)));
-        feed.appendChild(fragment);
-        renderedPostCount += nextBatch.length;
-    }
-
-    if (renderedPostCount >= allFeedPosts.length) {
-        loader.classList.remove('active');
-        if (feedScrollObserver) { feedScrollObserver.disconnect(); feedScrollObserver = null; }
-    } else {
-        loader.classList.add('active');
-    }
-}
-
-function initInfiniteScrollObserver(){
-    if (feedScrollObserver) { feedScrollObserver.disconnect(); feedScrollObserver = null; }
-    const loader = document.getElementById('feedLoader');
-    if (renderedPostCount >= allFeedPosts.length) {
-        loader.classList.remove('active');
-        return;
-    }
-
-    loader.classList.add('active');
-    feedScrollObserver = new IntersectionObserver((entries) => {
-        const entry = entries[0];
-        if (entry && entry.isIntersecting && !isLoadingMorePosts && renderedPostCount < allFeedPosts.length) {
-            isLoadingMorePosts = true;
-            setTimeout(() => {
-                appendNextFeedBatch();
-                isLoadingMorePosts = false;
-            }, 250);
-        }
-    }, { root: null, rootMargin: '120px', threshold: 0.05 });
-
-    feedScrollObserver.observe(loader);
-}
-
-function renderFeed(preserveCount = false){
-    const feed = document.getElementById('feed');
-    const loader = document.getElementById('feedLoader');
-
-    if (!PostStore._isLoaded) {
-        feed.innerHTML = buildSkeletonCardHTML(false) + buildSkeletonCardHTML(true) + buildSkeletonCardHTML(false);
-        return;
-    }
-
-    if (PostStore._hasError) {
-        loader.classList.remove('active');
-        feed.innerHTML = '<div class="empty">Server bilan bog\'lanib bo\'lmadi.<br>Internet aloqasini tekshirib, sahifani yangilang.</div>';
-        return;
-    }
-
-    const targetCount = preserveCount ? Math.max(FEED_BATCH_SIZE, renderedPostCount) : FEED_BATCH_SIZE;
-    const y = window.scrollY;
-
-    allFeedPosts = PostStore.all();
-    viewIO.disconnect();
-    feed.innerHTML = '';
-    renderedPostCount = 0;
-    isLoadingMorePosts = false;
-
-    if (allFeedPosts.length === 0) {
-        loader.classList.remove('active');
-        feed.innerHTML = '<div class="empty">Hali post yo\'q.<br>Pastdagi "+ Post" tugmasi orqali birinchi postni yarating.</div>';
-        return;
-    }
-
-    const initialPosts = allFeedPosts.slice(0, targetCount);
-    const fragment = document.createDocumentFragment();
-    initialPosts.forEach(p => fragment.appendChild(buildPostItem(p, !preserveCount)));
-    feed.appendChild(fragment);
-    renderedPostCount = initialPosts.length;
-
-    initInfiniteScrollObserver();
-    if (preserveCount) window.scrollTo(0, y);
-}
-
-
-/* ================= POST & COMMENT SAVED SETS ================= */
-const savedPosts = new Set((() => {
-    try { const a = JSON.parse(localStorage.getItem(SAVED_KEY)); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
-})());
-function persistSaved(){ try { localStorage.setItem(SAVED_KEY, JSON.stringify([...savedPosts])); } catch {} }
-
-const savedComments = new Set((() => {
-    try { const a = JSON.parse(localStorage.getItem(SAVED_COMMENTS_KEY)); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
-})());
-function persistSavedComments(){ try { localStorage.setItem(SAVED_COMMENTS_KEY, JSON.stringify([...savedComments])); } catch {} }
-
-let allFeedPosts = [];
-let renderedPostCount = 0;
-let isLoadingMorePosts = false;
-let feedScrollObserver = null;
-
-function countNestedReplies(c) {
-    let n = 0;
-    const walk = (arr) => (arr || []).forEach(r => { n += 1; walk(r.replies); });
-    walk(c.replies);
-    return n;
-}
-
-function countComments(p){
-    let n = (p.comments || []).length;
-    const walk = (arr) => arr.forEach(c => { n += (c.replies || []).length; if (c.replies) walk(c.replies); });
-    walk(p.comments || []);
-    return n;
-}
-
-function handleShare(entity, postId, commentId){
-    let link = location.origin + location.pathname + '?post=' + encodeURIComponent(postId || entity.id);
-    if (commentId) link += '&comment=' + encodeURIComponent(commentId);
-    if (navigator.share) {
-        navigator.share({ title: 'L.uz', url: link }).catch(() => {});
-    } else if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(link)
-            .then(() => showToast('Havola nusxalandi'))
-            .catch(() => showToast('Havolani nusxalab bo\'lmadi'));
-    } else {
-        showToast('Havolani nusxalab bo\'lmadi');
-    }
-}
-
-function buildPostActions(p){
-    const actions = document.createElement('div'); actions.className = 'post-actions';
-    const createBtn = (icon, count, cls, clk) => {
-        const b = document.createElement('button'); b.className = 'act-btn ' + cls;
-        b.innerHTML = `${icon}<span class="act-count">${count!==null?count:''}</span>`;
-        if (clk) b.addEventListener('click', clk); return b;
-    };
-
-    const likeBtn = createBtn(ICONS.like, p.likes||0, isLiked(p)?'liked':'', async (e)=>{
-        e.stopPropagation();
-        const fresh = PostStore.get(p.id) || p;
-        const copy = { ...fresh, likedBy: [...(fresh.likedBy || [])] };
-        const liked = toggleLikeObj(copy);
-        
-        likeBtn.classList.toggle('liked', liked); 
-        likeBtn.querySelector('.act-count').textContent = copy.likes;
-
-        await PostStore.update(p.id, { likes: copy.likes, likedBy: copy.likedBy });
-        if (liked) sendNotification('like', fresh.userId, fresh.id);
-    });
-
-    const commBtn = createBtn(ICONS.comment, countComments(p), '', (e)=>{ e.stopPropagation(); openPostDetail(p); });
-    const viewBtn = createBtn(ICONS.view, p.views||0, '', (e)=>{ e.stopPropagation(); }); viewBtn.style.cursor='default';
-    const saveBtn = createBtn(ICONS.bookmark, null, savedPosts.has(String(p.id))?'saved':'', (e)=>{
-        e.stopPropagation();
-        const key = String(p.id);
-        if (savedPosts.has(key)) { savedPosts.delete(key); saveBtn.classList.remove('saved'); showToast("Olib tashlandi"); }
-        else { savedPosts.add(key); saveBtn.classList.add('saved'); showToast("Saqlandi"); }
-        persistSaved();
-    });
-    const shareBtn = createBtn(ICONS.share, null, '', (e)=>{ e.stopPropagation(); handleShare(p); });
-
-    actions.append(likeBtn, commBtn, viewBtn, saveBtn, shareBtn); return actions;
-}
-
-function buildPostItem(p, animate = false){
-    const item = document.createElement('div');
-    item.className = 'post-item' + (animate ? ' animate-in' : '');
-    item.dataset.id = p.id;
-
-    const author = resolveAuthorInfo(p.userId, p.user, p.avatar);
-    const postInit = escapeHtml(author.name.charAt(0).toUpperCase());
-    const av = author.avatar ? `<img class="post-avatar" src="${escapeHtml(author.avatar)}" alt="" loading="lazy">` : `<div class="post-avatar-initial">${postInit}</div>`;
-
-    let media = '';
-    if (p.type === 'image' && p.image) media = `<img class="post-image" src="${escapeHtml(p.image)}" alt="" loading="lazy">`;
-    else if (p.type === 'video' && p.image) media = `<video class="post-video" src="${escapeHtml(p.image)}" controls playsinline preload="metadata"></video>`;
-
-    const canManage = String(p.userId) === String(currentUser?.userId) || isSuperAdmin();
-    const moreBtnHtml = canManage ? `<button class="post-more-btn" aria-label="Boshqarish">${ICONS.more}</button>` : '';
-
-    item.innerHTML = `
-        <div style="flex-shrink: 0;" class="post-avatar-wrapper">${av}</div>
-        <div style="flex: 1; min-width: 0;">
-            <div class="post-head-row">
-                <div class="post-head-info">
-                    <div class="post-user">${escapeHtml(author.name)}${getInlineVerifiedBadge(author.userId, p)}</div>
-                    <div class="post-time">${escapeHtml(formatExactTime(p.createdAt || p.time))}</div>
-                </div>
-                ${moreBtnHtml}
-            </div>
-            ${p.text ? `<div class="post-text">${escapeHtml(p.text)}</div>` : ''}
-            ${media}
-            <div class="post-actions-slot"></div>
-        </div>
-    `;
-
-    item.querySelector('.post-actions-slot').appendChild(buildPostActions(p));
-
-    item.querySelector('.post-avatar-wrapper').addEventListener('click', (e) => { e.stopPropagation(); goToProfile(author.userId); });
-    item.querySelector('.post-user').addEventListener('click', (e) => { e.stopPropagation(); goToProfile(author.userId); });
-    const moreBtn = item.querySelector('.post-more-btn');
-    if (moreBtn) {
-        moreBtn.addEventListener('click', (e) => { e.stopPropagation(); openPostMenu(p); });
-    }
-    item.addEventListener('click', (e) => { if (e.target.closest('.act-btn') || e.target.closest('.post-more-btn') || e.target.tagName === 'VIDEO') return; openPostDetail(p); });
-
-    viewIO.observe(item);
-    return item;
-}
-
-function updateSinglePostCard(postId) {
-    const post = PostStore.get(postId);
-    const existingEl = document.querySelector(`.post-item[data-id="${CSS.escape(String(postId))}"]`);
-    if (!post || !existingEl) return;
-
-    const textEl = existingEl.querySelector('.post-text');
-    if (post.text) {
-        if (textEl) textEl.textContent = post.text;
-    } else if (textEl) {
-        textEl.remove();
-    }
-
-    const slot = existingEl.querySelector('.post-actions-slot');
-    if (slot) {
-        slot.innerHTML = '';
-        slot.appendChild(buildPostActions(post));
-    }
-}
-
-function syncFeedIncremental() {
-    const feed = document.getElementById('feed');
-    if (!feed) return;
-    allFeedPosts = PostStore.all();
-
-    if (allFeedPosts.length === 0) {
-        feed.innerHTML = '<div class="empty">Hali post yo\'q.<br>Pastdagi "+ Post" tugmasi orqali birinchi postni yarating.</div>';
-        renderedPostCount = 0;
-        return;
-    }
-
-    if (feed.querySelector('.empty')) {
-        renderFeed(false);
-        return;
-    }
-
-    const existingMap = new Map();
-    feed.querySelectorAll('.post-item').forEach(el => existingMap.set(String(el.dataset.id), el));
-
-    const currentIds = new Set(allFeedPosts.map(p => String(p.id)));
-    existingMap.forEach((el, id) => {
-        if (!currentIds.has(id)) {
-            el.remove();
-            renderedPostCount = Math.max(0, renderedPostCount - 1);
-        }
-    });
-
-    const topPosts = allFeedPosts.slice(0, Math.max(FEED_BATCH_SIZE, renderedPostCount));
-    for (let i = topPosts.length - 1; i >= 0; i--) {
-        const p = topPosts[i];
-        const pid = String(p.id);
-        if (existingMap.has(pid)) {
-            updateSinglePostCard(pid);
-        } else {
-            const newNode = buildPostItem(p, true);
-            feed.insertBefore(newNode, feed.firstChild);
-            renderedPostCount++;
-        }
-    }
-}
-
-function appendNextFeedBatch(){
-    const feed = document.getElementById('feed');
-    const loader = document.getElementById('feedLoader');
-    const nextBatch = allFeedPosts.slice(renderedPostCount, renderedPostCount + FEED_BATCH_SIZE);
-
-    if (nextBatch.length > 0) {
-        const fragment = document.createDocumentFragment();
-        nextBatch.forEach(p => fragment.appendChild(buildPostItem(p, true)));
-        feed.appendChild(fragment);
-        renderedPostCount += nextBatch.length;
-    }
-
-    if (renderedPostCount >= allFeedPosts.length) {
-        loader.classList.remove('active');
-        if (feedScrollObserver) { feedScrollObserver.disconnect(); feedScrollObserver = null; }
-    } else {
-        loader.classList.add('active');
-    }
-}
-
-function initInfiniteScrollObserver(){
-    if (feedScrollObserver) { feedScrollObserver.disconnect(); feedScrollObserver = null; }
-    const loader = document.getElementById('feedLoader');
-    if (renderedPostCount >= allFeedPosts.length) {
-        loader.classList.remove('active');
-        return;
-    }
-
-    loader.classList.add('active');
-    feedScrollObserver = new IntersectionObserver((entries) => {
-        const entry = entries[0];
-        if (entry && entry.isIntersecting && !isLoadingMorePosts && renderedPostCount < allFeedPosts.length) {
-            isLoadingMorePosts = true;
-            setTimeout(() => {
-                appendNextFeedBatch();
-                isLoadingMorePosts = false;
-            }, 250);
-        }
-    }, { root: null, rootMargin: '120px', threshold: 0.05 });
-
-    feedScrollObserver.observe(loader);
-}
-
-function renderFeed(preserveCount = false){
-    const feed = document.getElementById('feed');
-    const loader = document.getElementById('feedLoader');
-
-    if (!PostStore._isLoaded) {
-        feed.innerHTML = buildSkeletonCardHTML(false) + buildSkeletonCardHTML(true) + buildSkeletonCardHTML(false);
-        return;
-    }
-
-    if (PostStore._hasError) {
-        loader.classList.remove('active');
-        feed.innerHTML = '<div class="empty">Server bilan bog\'lanib bo\'lmadi.<br>Internet aloqasini tekshirib, sahifani yangilang.</div>';
-        return;
-    }
-
-    const targetCount = preserveCount ? Math.max(FEED_BATCH_SIZE, renderedPostCount) : FEED_BATCH_SIZE;
-    const y = window.scrollY;
-
-    allFeedPosts = PostStore.all();
-    viewIO.disconnect();
-    feed.innerHTML = '';
-    renderedPostCount = 0;
-    isLoadingMorePosts = false;
-
-    if (allFeedPosts.length === 0) {
-        loader.classList.remove('active');
-        feed.innerHTML = '<div class="empty">Hali post yo\'q.<br>Pastdagi "+ Post" tugmasi orqali birinchi postni yarating.</div>';
-        return;
-    }
-
-    const initialPosts = allFeedPosts.slice(0, targetCount);
-    const fragment = document.createDocumentFragment();
-    initialPosts.forEach(p => fragment.appendChild(buildPostItem(p, !preserveCount)));
-    feed.appendChild(fragment);
-    renderedPostCount = initialPosts.length;
-
-    initInfiniteScrollObserver();
-    if (preserveCount) window.scrollTo(0, y);
-}
 
 
 /* ================= COMMENT DETAIL ================= */
