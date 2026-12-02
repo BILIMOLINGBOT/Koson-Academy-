@@ -1,0 +1,1053 @@
+
+<!DOCTYPE html>
+<html lang="uz" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Lenta</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #000000;
+      color: #e7e9ea;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Shaffof shisha effekti (Glassmorphism) */
+    .glass-bar {
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .glass-nav {
+      background: rgba(12, 12, 14, 0.72);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* X (Twitter) uslubidagi vertikal bog'lovchi chiziq */
+    .thread-connector {
+      width: 2px;
+      background-color: #2f3336;
+      flex: 1;
+      min-height: 18px;
+      margin-top: 4px;
+      margin-bottom: 4px;
+      border-radius: 9999px;
+    }
+
+    /* Scrollbar yashirish */
+    ::-webkit-scrollbar {
+      width: 0px;
+      background: transparent;
+    }
+
+    /* Modal animatsiyasi */
+    @keyframes slideUp {
+      from {
+        transform: translateY(24px);
+        opacity: 0;
+      }
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    .animate-slide-up {
+      animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .safe-pb {
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
+    }
+  </style>
+</head>
+<body class="bg-black text-[#e7e9ea] min-h-screen select-none">
+
+  <!-- YUQORI PANEL: Chapda "Lenta", o'ngda "admin" (o'rtasi bo'sh) -->
+  <header class="sticky top-0 z-30 glass-bar border-b border-[#2f3336]/70 px-4 h-14 flex items-center justify-between">
+    <button onclick="switchTab('home')" class="flex items-center gap-2 focus:outline-none">
+      <span class="text-[22px] font-extrabold tracking-tight text-white">Lenta</span>
+    </button>
+
+    <button onclick="openAdminModal()" class="px-3.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.12] text-[13px] font-medium text-white transition active:scale-95 flex items-center gap-1.5">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+      <span>admin</span>
+    </button>
+  </header>
+
+  <!-- ASOSIY KONTENT (Kartalarsiz, o'rta ramkalarsiz sof qora oqim) -->
+  <main id="appMain" class="w-full safe-pb">
+    <!-- Home Lentasi -->
+    <section id="view-home" class="block">
+      <div id="feedContainer"></div>
+    </section>
+
+    <!-- Qidiruv (Search) -->
+    <section id="view-search" class="hidden">
+      <div class="px-4 py-3 border-b border-[#2f3336]/70 sticky top-14 z-20 glass-bar">
+        <div class="flex items-center gap-2.5 bg-[#16181c] border border-white/[0.08] rounded-full px-4 py-2.5">
+          <svg class="w-4 h-4 text-[#71767b]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            oninput="renderSearch()"
+            placeholder="Lenta boʻylab qidirish..."
+            class="bg-transparent text-[15px] text-white placeholder-[#71767b] focus:outline-none w-full"
+          />
+        </div>
+      </div>
+      <div id="searchResults"></div>
+    </section>
+
+    <!-- Bildirishnomalar (Notification) -->
+    <section id="view-notifications" class="hidden">
+      <div id="notificationsContainer"></div>
+    </section>
+
+    <!-- Profil -->
+    <section id="view-profile" class="hidden">
+      <div class="px-4 pt-5 pb-4 border-b border-[#2f3336]/70">
+        <div class="flex items-center justify-between">
+          <div class="w-16 h-16 rounded-full bg-gradient-to-tr from-zinc-800 to-zinc-600 border border-white/15 flex items-center justify-center text-xl font-bold text-white">
+            LA
+          </div>
+          <button onclick="openPostModal()" class="px-4 py-1.5 rounded-full border border-[#536471] text-[14px] font-semibold text-white hover:bg-white/10 transition">
+            Post yozish
+          </button>
+        </div>
+        <div class="mt-3">
+          <div class="flex items-center gap-1">
+            <h2 class="text-[19px] font-bold text-white">Lenta Admin</h2>
+            <svg class="w-4 h-4 text-[#1d9bf0]" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/>
+            </svg>
+          </div>
+          <p class="text-[14px] text-[#71767b]">@admin</p>
+        </div>
+        <div class="flex items-center gap-5 mt-3 text-[14px]">
+          <span><strong id="profilePostCount" class="text-white">0</strong> <span class="text-[#71767b]">Postlar</span></span>
+          <span><strong id="profileSavedCount" class="text-white">0</strong> <span class="text-[#71767b]">Saqlangan</span></span>
+        </div>
+      </div>
+
+      <!-- Profil ichki tablari: Postlar / Saqlangan -->
+      <div class="grid grid-cols-2 border-b border-[#2f3336]/70 text-[14px] font-semibold">
+        <button id="profTabPosts" onclick="switchProfileSubTab('posts')" class="py-3 text-white border-b-2 border-white transition">
+          Postlar
+        </button>
+        <button id="profTabSaved" onclick="switchProfileSubTab('saved')" class="py-3 text-[#71767b] border-b-2 border-transparent transition">
+          Saqlangan
+        </button>
+      </div>
+      <div id="profileFeedContainer"></div>
+    </section>
+
+    <!-- POST DETAIL VIEW (Post ustiga bosilganda ochiladi) -->
+    <section id="view-detail" class="hidden pb-24">
+      <!-- Detail yuqori paneli -->
+      <div class="sticky top-14 z-20 glass-bar border-b border-[#2f3336]/70 px-4 h-12 flex items-center gap-4">
+        <button onclick="closeDetailView()" class="p-1.5 -ml-1.5 rounded-full hover:bg-white/10 text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+          </svg>
+        </button>
+        <span class="text-[17px] font-bold text-white">Post</span>
+      </div>
+
+      <!-- Asosiy post tarkibi -->
+      <div id="detailPostContent"></div>
+
+      <!-- Izohlar ro'yxati (X uslubidagi vertikal chiziqlar bilan) -->
+      <div id="detailCommentsList"></div>
+
+      <!-- ZAMONAVIY IZOH YOZISH PANELI (Pastki qismda mahkamlangan) -->
+      <div class="fixed left-0 right-0 z-30 glass-bar border-t border-[#2f3336]/80 px-3 py-2.5" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 64px);">
+        <div class="flex items-end gap-2.5">
+          <div class="w-8 h-8 rounded-full bg-zinc-800 border border-white/10 flex items-center justify-center text-xs font-bold text-white shrink-0 mb-0.5">
+            LA
+          </div>
+          <div class="flex-1 bg-[#16181c] border border-white/[0.09] focus-within:border-white/30 rounded-2xl px-3.5 py-2 flex items-end gap-2 transition">
+            <textarea
+              id="detailCommentInput"
+              rows="1"
+              oninput="autoGrow(this); toggleCommentBtn()"
+              placeholder="Izoh yozish..."
+              class="w-full bg-transparent text-[15px] text-white placeholder-[#71767b] focus:outline-none resize-none max-h-28 leading-snug"
+            ></textarea>
+            <button
+              id="detailCommentSubmit"
+              onclick="submitDetailComment()"
+              disabled
+              class="px-3.5 py-1 rounded-full bg-white text-black text-[13px] font-bold disabled:opacity-35 transition active:scale-95 shrink-0"
+            >
+              Yuborish
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MUALLAQ "POST" TUGMASI (Navigatsiya paneli ustida, ortiqcha matnlarsiz) -->
+  <button
+    id="floatingPostBtn"
+    onclick="openPostModal()"
+    aria-label="Post"
+    class="fixed right-4 z-30 h-12 px-5 rounded-full bg-white text-black font-bold text-[15px] shadow-[0_6px_24px_rgba(255,255,255,0.22)] hover:bg-zinc-200 active:scale-95 transition flex items-center gap-1.5"
+    style="bottom: calc(env(safe-area-inset-bottom, 0px) + 78px);"
+  >
+    <svg class="w-5 h-5 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+    </svg>
+    <span>Post</span>
+  </button>
+
+  <!-- PASTKI SHAFFOF NAVIGATSIYA PANELI (Home, Search, Notification, Profil) -->
+  <nav class="fixed bottom-0 left-0 right-0 z-40 glass-nav" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
+    <div class="h-16 grid grid-cols-4 items-center">
+      <!-- Home -->
+      <button onclick="switchTab('home')" id="nav-home" class="flex flex-col items-center justify-center h-full text-white transition">
+        <div class="p-2 rounded-2xl bg-white/[0.08] backdrop-blur-md border border-white/[0.08]">
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2.1 1 12h3v9h7v-6h2v6h7v-9h3L12 2.1z"/>
+          </svg>
+        </div>
+      </button>
+
+      <!-- Search -->
+      <button onclick="switchTab('search')" id="nav-search" class="flex flex-col items-center justify-center h-full text-[#71767b] hover:text-white transition">
+        <div class="p-2 rounded-2xl bg-white/[0.03] backdrop-blur-md border border-white/[0.05]">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path stroke-linecap="round" d="m21 21-4.35-4.35"></path>
+          </svg>
+        </div>
+      </button>
+
+      <!-- Notification -->
+      <button onclick="switchTab('notifications')" id="nav-notifications" class="relative flex flex-col items-center justify-center h-full text-[#71767b] hover:text-white transition">
+        <div class="p-2 rounded-2xl bg-white/[0.03] backdrop-blur-md border border-white/[0.05] relative">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+          </svg>
+          <span class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#1d9bf0]"></span>
+        </div>
+      </button>
+
+      <!-- Profil -->
+      <button onclick="switchTab('profile')" id="nav-profile" class="flex flex-col items-center justify-center h-full text-[#71767b] hover:text-white transition">
+        <div class="p-2 rounded-2xl bg-white/[0.03] backdrop-blur-md border border-white/[0.05]">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
+          </svg>
+        </div>
+      </button>
+    </div>
+  </nav>
+
+  <!-- YANGI POST YOZISH MODALI (Muallif aniq ko'rsatilgan, rasm yuklashsiz) -->
+  <div id="postModal" class="fixed inset-0 z-50 hidden bg-black/85 backdrop-blur-md flex flex-col">
+    <div class="w-full h-full bg-black flex flex-col animate-slide-up">
+      <div class="px-4 h-14 border-b border-[#2f3336]/70 flex items-center justify-between">
+        <button onclick="closePostModal()" class="text-[15px] text-white/80 hover:text-white">
+          Bekor qilish
+        </button>
+        <button id="publishPostBtn" onclick="createPost()" disabled class="px-4 py-1.5 rounded-full bg-white text-black text-[14px] font-bold disabled:opacity-35 transition">
+          Post
+        </button>
+      </div>
+
+      <div class="p-4 flex gap-3 flex-1">
+        <div class="w-10 h-10 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center text-sm font-bold text-white shrink-0">
+          LA
+        </div>
+        <div class="flex-1 flex flex-col">
+          <!-- Post muallifi -->
+          <div class="flex items-center gap-1.5 mb-2">
+            <span class="text-[15px] font-bold text-white">Lenta Admin</span>
+            <span class="text-[13px] text-[#71767b]">@admin</span>
+          </div>
+          <textarea
+            id="newPostText"
+            oninput="togglePublishBtn()"
+            placeholder="Nima yangiliklar?"
+            class="w-full flex-1 bg-transparent text-[17px] text-white placeholder-[#71767b] focus:outline-none resize-none leading-relaxed"
+          ></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- X (TWITTER) USLUBIDAGI IZOHGA JAVOB YOZISH MODALI (Vertikal chiziq bilan) -->
+  <div id="replyModal" class="fixed inset-0 z-50 hidden bg-black/85 backdrop-blur-md flex flex-col">
+    <div class="w-full h-full bg-black flex flex-col animate-slide-up">
+      <!-- Yuqori tugmalar -->
+      <div class="px-4 h-14 border-b border-[#2f3336]/70 flex items-center justify-between">
+        <button onclick="closeReplyModal()" class="text-[15px] text-white/80 hover:text-white">
+          Bekor qilish
+        </button>
+        <button id="submitReplyModalBtn" onclick="submitNestedReply()" disabled class="px-4 py-1.5 rounded-full bg-white text-black text-[14px] font-bold disabled:opacity-35 transition">
+          Javob
+        </button>
+      </div>
+
+      <div class="p-4 overflow-y-auto flex-1">
+        <!-- Asosiy izoh + pastga tushuvchi X (Twitter) chizig'i -->
+        <div class="flex gap-3">
+          <div class="flex flex-col items-center shrink-0">
+            <div id="replyTargetAvatar" class="w-10 h-10 rounded-full bg-zinc-800 border border-white/10 flex items-center justify-center text-xs font-bold text-white">
+              U
+            </div>
+            <!-- X uslubidagi ulovchi chiziq -->
+            <div class="thread-connector"></div>
+          </div>
+
+          <div class="flex-1 pb-4 min-w-0">
+            <div class="flex items-center gap-1.5 text-[14px]">
+              <span id="replyTargetAuthor" class="font-bold text-white truncate">Foydalanuvchi</span>
+              <span id="replyTargetHandle" class="text-[#71767b] truncate">@user</span>
+              <span class="text-[#71767b]">·</span>
+              <span id="replyTargetTime" class="text-[#71767b]">1s</span>
+            </div>
+            <p id="replyTargetText" class="text-[15px] text-[#e7e9ea] mt-1 leading-normal break-words"></p>
+            <p class="text-[13px] text-[#71767b] mt-2.5">
+              <span id="replyTargetMention" class="text-[#1d9bf0]">@user</span> ga javob
+            </p>
+          </div>
+        </div>
+
+        <!-- Javob yozuvchi qismi (chiziq ostida) -->
+        <div class="flex gap-3">
+          <div class="w-10 h-10 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center text-xs font-bold text-white shrink-0">
+            LA
+          </div>
+          <div class="flex-1">
+            <div class="flex items-center gap-1.5 mb-1">
+              <span class="text-[14px] font-bold text-white">Lenta Admin</span>
+              <span class="text-[13px] text-[#71767b]">@admin</span>
+            </div>
+            <textarea
+              id="replyModalInput"
+              rows="4"
+              oninput="toggleReplyModalBtn()"
+              placeholder="Javobingizni yozing..."
+              class="w-full bg-transparent text-[16px] text-white placeholder-[#71767b] focus:outline-none resize-none leading-relaxed"
+            ></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN PANEL MODALI -->
+  <div id="adminModal" class="fixed inset-0 z-50 hidden bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center">
+    <div class="w-full max-w-md bg-[#0a0a0c] border-t sm:border border-[#2f3336] rounded-t-3xl sm:rounded-3xl p-5 animate-slide-up">
+      <div class="flex items-center justify-between pb-3 border-b border-[#2f3336]/70">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <h3 class="text-[17px] font-bold text-white">Lenta Admin Boshqaruvi</h3>
+        </div>
+        <button onclick="closeAdminModal()" class="p-1.5 rounded-full hover:bg-white/10 text-[#71767b] hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2.5 my-4 text-center">
+        <div class="py-3 px-2 rounded-2xl bg-white/[0.04] border border-white/[0.06]">
+          <div id="statPosts" class="text-[19px] font-extrabold text-white">0</div>
+          <div class="text-[12px] text-[#71767b] mt-0.5">Postlar</div>
+        </div>
+        <div class="py-3 px-2 rounded-2xl bg-white/[0.04] border border-white/[0.06]">
+          <div id="statComments" class="text-[19px] font-extrabold text-white">0</div>
+          <div class="text-[12px] text-[#71767b] mt-0.5">Izohlar</div>
+        </div>
+        <div class="py-3 px-2 rounded-2xl bg-white/[0.04] border border-white/[0.06]">
+          <div id="statViews" class="text-[19px] font-extrabold text-white">0</div>
+          <div class="text-[12px] text-[#71767b] mt-0.5">Koʻrishlar</div>
+        </div>
+      </div>
+
+      <button onclick="closeAdminModal(); openPostModal();" class="w-full py-3 rounded-full bg-white text-black font-bold text-[14px] hover:bg-zinc-200 transition">
+        Yangi rasmiy post joylash
+      </button>
+    </div>
+  </div>
+
+  
+  <!-- BILDIRISHNOMA TOAST -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2 rounded-full bg-white text-black text-[13px] font-semibold shadow-lg">
+    Havola nusxalandi
+  </div>
+
+  <script>
+    // Boshlang'ich ma'lumotlar (Postlar, Izohlar va Izohga javoblar)
+    let posts = [
+      {
+        id: 1,
+        author: "Lenta Admin",
+        handle: "@admin",
+        initials: "LA",
+        verified: true,
+        time: "2s",
+        text: "Lenta platformasining yangi, sof qora va tezkor talqiniga xush kelibsiz. Endi barcha fikrlar va muhokamalar bir joyda.",
+        views: 1240,
+        likes: 84,
+        liked: false,
+        saved: false,
+        comments: [
+          {
+            id: 101,
+            author: "Sardor Alimov",
+            handle: "@sardor_dev",
+            initials: "SA",
+            verified: false,
+            time: "1s",
+            text: "Dizayn juda toza va koʻzga yoqimli chiqibdi! Ayniqsa izohlar tizimi qulay.",
+            views: 312,
+            likes: 19,
+            liked: false,
+            saved: false,
+            replies: [
+              {
+                id: 1001,
+                author: "Lenta Admin",
+                handle: "@admin",
+                initials: "LA",
+                verified: true,
+                time: "45d",
+                text: "Rahmat! Foydalanuvchilar uchun eng qulay muhitni yaratishda davom etamiz.",
+                views: 145,
+                likes: 11,
+                liked: true,
+                saved: false
+              }
+            ]
+          },
+          {
+            id: 102,
+            author: "Madina Karimova",
+            handle: "@madina_k",
+            initials: "MK",
+            verified: false,
+            time: "32d",
+            text: "Tezligi ham juda yuqori ekan, mobil qurilmada silliq ishlayapti.",
+            views: 98,
+            likes: 7,
+            liked: false,
+            saved: false,
+            replies: []
+          }
+        ]
+      },
+      {
+        id: 2,
+        author: "Javlonbek",
+        handle: "@javlonbek",
+        initials: "JB",
+        verified: true,
+        time: "4s",
+        text: "Minimalizm — bu ortiqcha narsalarni olib tashlab, eng muhim mazmunni qoldirish sanʼatidir.",
+        views: 890,
+        likes: 63,
+        liked: true,
+        saved: true,
+        comments: []
+      }
+    ];
+
+    let currentTab = "home";
+    let activePostId = null;
+    let activeReplyTarget = null; // { postId, commentId }
+    let profileSubTab = "posts";
+
+    // Raqamlarni qisqartirib ko'rsatish
+    function formatCount(num) {
+      if (num >= 1000) return (num / 1000).toFixed(1).replace(/\.0$/, "") + "K";
+      return num;
+    }
+
+    // 5 ta interaktiv ikonka paneli (Reply, Views, Save, Like, Share)
+    function renderActionRow(item, type, postId, commentId = null, replyId = null) {
+      const replyCount = type === "post"
+        ? item.comments.reduce((acc, c) => acc + 1 + (c.replies ? c.replies.length : 0), 0)
+        : type === "comment"
+          ? (item.replies ? item.replies.length : 0)
+          : 0;
+
+      const replyAction = type === "post"
+        ? `event.stopPropagation(); openDetailView(${postId})`
+        : `event.stopPropagation(); openReplyModal(${postId}, ${commentId})`;
+
+      const likeAction = `event.stopPropagation(); toggleLike('${type}', ${postId}, ${commentId}, ${replyId})`;
+      const saveAction = `event.stopPropagation(); toggleSave('${type}', ${postId}, ${commentId}, ${replyId})`;
+      const shareAction = `event.stopPropagation(); shareItem()`;
+
+      return `
+        <div class="flex items-center justify-between mt-3 text-[#71767b] max-w-md">
+          <!-- Reply -->
+          <button onclick="${replyAction}" class="group flex items-center gap-1.5 hover:text-[#1d9bf0] transition">
+            <div class="p-1.5 -ml-1.5 rounded-full group-hover:bg-[#1d9bf0]/10">
+              <svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.444 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 0 1-.923 1.785A5.969 5.969 0 0 0 6 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337Z" />
+              </svg>
+            </div>
+            <span class="text-[12px]">${replyCount > 0 ? formatCount(replyCount) : ""}</span>
+          </button>
+
+          <!-- Views -->
+          <div class="flex items-center gap-1.5">
+            <div class="p-1.5">
+              <svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" />
+              </svg>
+            </div>
+            <span class="text-[12px]">${formatCount(item.views)}</span>
+          </div>
+
+          <!-- Save -->
+          <button onclick="${saveAction}" class="group flex items-center gap-1 ${item.saved ? "text-[#1d9bf0]" : "hover:text-[#1d9bf0]"} transition">
+            <div class="p-1.5 rounded-full group-hover:bg-[#1d9bf0]/10">
+              <svg class="w-[17px] h-[17px]" fill="${item.saved ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0Z" />
+              </svg>
+            </div>
+          </button>
+
+          <!-- Like -->
+          <button onclick="${likeAction}" class="group flex items-center gap-1 ${item.liked ? "text-[#f91880]" : "hover:text-[#f91880]"} transition">
+            <div class="p-1.5 rounded-full group-hover:bg-[#f91880]/10">
+              <svg class="w-[17px] h-[17px]" fill="${item.liked ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
+              </svg>
+            </div>
+            <span class="text-[12px]">${item.likes > 0 ? formatCount(item.likes) : ""}</span>
+          </button>
+
+          <!-- Share -->
+          <button onclick="${shareAction}" class="group flex items-center hover:text-[#1d9bf0] transition">
+            <div class="p-1.5 -mr-1.5 rounded-full group-hover:bg-[#1d9bf0]/10">
+              <svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+              </svg>
+            </div>
+          </button>
+        </div>
+      `;
+    }
+
+    // Bitta post HTML ko'rinishi (Kartasiz, X uslubida)
+    function createPostHTML(post) {
+      return `
+        <article onclick="openDetailView(${post.id})" class="px-4 py-3.5 border-b border-[#2f3336]/70 hover:bg-white/[0.02] transition cursor-pointer">
+          <div class="flex gap-3">
+            <div class="w-10 h-10 rounded-full bg-zinc-800 border border-white/10 flex items-center justify-center text-xs font-bold text-white shrink-0">
+              ${post.initials}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-1 text-[14px]">
+                <span class="font-bold text-white truncate">${post.author}</span>
+                ${post.verified ? `
+                  <svg class="w-4 h-4 text-[#1d9bf0] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/>
+                  </svg>
+                ` : ""}
+                <span class="text-[#71767b] truncate">${post.handle}</span>
+                <span class="text-[#71767b]">·</span>
+                <span class="text-[#71767b] shrink-0">${post.time}</span>
+              </div>
+              <p class="text-[15px] text-[#e7e9ea] mt-1 leading-normal whitespace-pre-line break-words">${escapeHTML(post.text)}</p>
+              ${renderActionRow(post, "post", post.id)}
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    // Asosiy lentani chizish
+    function renderFeed() {
+      const container = document.getElementById("feedContainer");
+      container.innerHTML = posts.map(createPostHTML).join("");
+      updateAdminStats();
+    }
+
+    // Detail View ochish
+    function openDetailView(postId) {
+      activePostId = postId;
+      const post = posts.find(p => p.id === postId);
+      if (!post) return;
+
+      post.views += 1;
+
+      document.getElementById("view-home").classList.add("hidden");
+      document.getElementById("view-search").classList.add("hidden");
+      document.getElementById("view-notifications").classList.add("hidden");
+      document.getElementById("view-profile").classList.add("hidden");
+      document.getElementById("view-detail").classList.remove("hidden");
+      document.getElementById("floatingPostBtn").classList.add("hidden");
+
+      renderDetailContent(post);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function closeDetailView() {
+      activePostId = null;
+      document.getElementById("view-detail").classList.add("hidden");
+      document.getElementById("floatingPostBtn").classList.remove("hidden");
+      switchTab(currentTab);
+    }
+
+    // Detail View ichki tarkibi + X (Twitter) chiziqli izohlar
+    function renderDetailContent(post) {
+      const detailPostEl = document.getElementById("detailPostContent");
+      detailPostEl.innerHTML = `
+        <div class="px-4 py-4 border-b border-[#2f3336]/70">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center text-sm font-bold text-white">
+              ${post.initials}
+            </div>
+            <div>
+              <div class="flex items-center gap-1">
+                <span class="text-[16px] font-bold text-white">${post.author}</span>
+                ${post.verified ? `
+                  <svg class="w-4 h-4 text-[#1d9bf0]" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/>
+                  </svg>
+                ` : ""}
+              </div>
+              <div class="text-[13px] text-[#71767b]">${post.handle} · ${post.time}</div>
+            </div>
+          </div>
+
+          <p class="text-[17px] text-white mt-3.5 leading-relaxed whitespace-pre-line break-words">${escapeHTML(post.text)}</p>
+
+          <div class="mt-3 pt-3 border-t border-[#2f3336]/60">
+            ${renderActionRow(post, "post", post.id)}
+          </div>
+        </div>
+      `;
+
+      const commentsEl = document.getElementById("detailCommentsList");
+      if (!post.comments.length) {
+        commentsEl.innerHTML = `
+          <div class="py-12 text-center text-[14px] text-[#71767b]">
+            Hozircha izohlar yoʻq. Birinchi boʻlib fikr bildiring.
+          </div>
+        `;
+        return;
+      }
+
+      commentsEl.innerHTML = post.comments.map(comment => {
+        const hasReplies = comment.replies && comment.replies.length > 0;
+        return `
+          <div class="border-b border-[#2f3336]/70 px-4 pt-3.5 pb-2">
+            <!-- Asosiy izoh -->
+            <div class="flex gap-3">
+              <div class="flex flex-col items-center shrink-0">
+                <div class="w-9 h-9 rounded-full bg-zinc-800 border border-white/10 flex items-center justify-center text-xs font-bold text-white">
+                  ${comment.initials}
+                </div>
+                ${hasReplies ? `<div class="thread-connector"></div>` : ""}
+              </div>
+
+              <div class="flex-1 min-w-0 pb-2">
+                <div class="flex items-center gap-1 text-[14px]">
+                  <span class="font-bold text-white truncate">${comment.author}</span>
+                  <span class="text-[#71767b] truncate">${comment.handle}</span>
+                  <span class="text-[#71767b]">·</span>
+                  <span class="text-[#71767b] shrink-0">${comment.time}</span>
+                </div>
+                <p class="text-[15px] text-[#e7e9ea] mt-1 leading-normal whitespace-pre-line break-words">${escapeHTML(comment.text)}</p>
+                ${renderActionRow(comment, "comment", post.id, comment.id)}
+              </div>
+            </div>
+
+            <!-- Izohga yozilgan javoblar (X uslubidagi vertikal chiziq bilan bog'langan) -->
+            ${hasReplies ? comment.replies.map((rep, idx) => {
+              const isLastReply = idx === comment.replies.length - 1;
+              return `
+                <div class="flex gap-3 mt-1">
+                  <div class="flex flex-col items-center shrink-0">
+                    <div class="w-9 h-9 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center text-xs font-bold text-white">
+                      ${rep.initials}
+                    </div>
+                    ${!isLastReply ? `<div class="thread-connector"></div>` : ""}
+                  </div>
+                  <div class="flex-1 min-w-0 pb-2">
+                    <div class="flex items-center gap-1 text-[14px]">
+                      <span class="font-bold text-white truncate">${rep.author}</span>
+                      ${rep.verified ? `
+                        <svg class="w-3.5 h-3.5 text-[#1d9bf0] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/>
+                        </svg>
+                      ` : ""}
+                      <span class="text-[#71767b] truncate">${rep.handle}</span>
+                      <span class="text-[#71767b]">·</span>
+                      <span class="text-[#71767b] shrink-0">${rep.time}</span>
+                    </div>
+                    <div class="text-[12px] text-[#71767b] mt-0.5">
+                      <span class="text-[#1d9bf0]">${comment.handle}</span> ga javob
+                    </div>
+                    <p class="text-[15px] text-[#e7e9ea] mt-1 leading-normal whitespace-pre-line break-words">${escapeHTML(rep.text)}</p>
+                    ${renderActionRow(rep, "reply", post.id, comment.id, rep.id)}
+                  </div>
+                </div>
+              `;
+            }).join("") : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    // Detail View dan to'g'ridan-to'g'ri izoh yuborish
+    function submitDetailComment() {
+      const input = document.getElementById("detailCommentInput");
+      const text = input.value.trim();
+      if (!text || !activePostId) return;
+
+      const post = posts.find(p => p.id === activePostId);
+      if (!post) return;
+
+      post.comments.push({
+        id: Date.now(),
+        author: "Lenta Admin",
+        handle: "@admin",
+        initials: "LA",
+        verified: true,
+        time: "hozir",
+        text,
+        views: 1,
+        likes: 0,
+        liked: false,
+        saved: false,
+        replies: []
+      });
+
+      input.value = "";
+      input.style.height = "auto";
+      toggleCommentBtn();
+      renderDetailContent(post);
+      updateAdminStats();
+    }
+
+    // X (Twitter) uslubidagi Izohga javob modalini ochish
+    function openReplyModal(postId, commentId) {
+      const post = posts.find(p => p.id === postId);
+      if (!post) return;
+      const comment = post.comments.find(c => c.id === commentId);
+      if (!comment) return;
+
+      activeReplyTarget = { postId, commentId };
+
+      document.getElementById("replyTargetAvatar").textContent = comment.initials;
+      document.getElementById("replyTargetAuthor").textContent = comment.author;
+      document.getElementById("replyTargetHandle").textContent = comment.handle;
+      document.getElementById("replyTargetTime").textContent = comment.time;
+      document.getElementById("replyTargetText").textContent = comment.text;
+      document.getElementById("replyTargetMention").textContent = comment.handle;
+
+      const input = document.getElementById("replyModalInput");
+      input.value = "";
+      toggleReplyModalBtn();
+
+      document.getElementById("replyModal").classList.remove("hidden");
+      setTimeout(() => input.focus(), 80);
+    }
+
+    function closeReplyModal() {
+      activeReplyTarget = null;
+      document.getElementById("replyModal").classList.add("hidden");
+    }
+
+    function submitNestedReply() {
+      if (!activeReplyTarget) return;
+      const input = document.getElementById("replyModalInput");
+      const text = input.value.trim();
+      if (!text) return;
+
+      const post = posts.find(p => p.id === activeReplyTarget.postId);
+      if (!post) return;
+      const comment = post.comments.find(c => c.id === activeReplyTarget.commentId);
+      if (!comment) return;
+
+      if (!comment.replies) comment.replies = [];
+      comment.replies.push({
+        id: Date.now(),
+        author: "Lenta Admin",
+        handle: "@admin",
+        initials: "LA",
+        verified: true,
+        time: "hozir",
+        text,
+        views: 1,
+        likes: 0,
+        liked: false,
+        saved: false
+      });
+
+      closeReplyModal();
+      if (activePostId === post.id) {
+        renderDetailContent(post);
+      }
+      updateAdminStats();
+    }
+
+    
+    // Like va Save holatlarini boshqarish (Post, Izoh va Javoblar uchun)
+    function findTargetItem(type, postId, commentId, replyId) {
+      const post = posts.find(p => p.id === postId);
+      if (!post) return null;
+      if (type === "post") return post;
+      const comment = post.comments.find(c => c.id === commentId);
+      if (!comment) return null;
+      if (type === "comment") return comment;
+      return (comment.replies || []).find(r => r.id === replyId) || null;
+    }
+
+    function toggleLike(type, postId, commentId, replyId) {
+      const item = findTargetItem(type, postId, commentId, replyId);
+      if (!item) return;
+      item.liked = !item.liked;
+      item.likes += item.liked ? 1 : -1;
+      refreshCurrentView();
+    }
+
+    function toggleSave(type, postId, commentId, replyId) {
+      const item = findTargetItem(type, postId, commentId, replyId);
+      if (!item) return;
+      item.saved = !item.saved;
+      refreshCurrentView();
+    }
+
+    function shareItem() {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(window.location.href).catch(() => {});
+      }
+      const toast = document.getElementById("toast");
+      toast.classList.remove("hidden");
+      setTimeout(() => toast.classList.add("hidden"), 1800);
+    }
+
+    function refreshCurrentView() {
+      if (activePostId) {
+        const post = posts.find(p => p.id === activePostId);
+        if (post) renderDetailContent(post);
+      } else if (currentTab === "home") {
+        renderFeed();
+      } else if (currentTab === "search") {
+        renderSearch();
+      } else if (currentTab === "profile") {
+        renderProfile();
+      }
+    }
+
+    // Yangi post yaratish modali
+    function openPostModal() {
+      const input = document.getElementById("newPostText");
+      input.value = "";
+      togglePublishBtn();
+      document.getElementById("postModal").classList.remove("hidden");
+      setTimeout(() => input.focus(), 80);
+    }
+
+    function closePostModal() {
+      document.getElementById("postModal").classList.add("hidden");
+    }
+
+    function createPost() {
+      const input = document.getElementById("newPostText");
+      const text = input.value.trim();
+      if (!text) return;
+
+      posts.unshift({
+        id: Date.now(),
+        author: "Lenta Admin",
+        handle: "@admin",
+        initials: "LA",
+        verified: true,
+        time: "hozir",
+        text,
+        views: 1,
+        likes: 0,
+        liked: false,
+        saved: false,
+        comments: []
+      });
+
+      closePostModal();
+      if (activePostId) {
+        closeDetailView();
+      } else {
+        switchTab("home");
+      }
+    }
+
+    // Navigatsiya tablarini almashtirish
+    function switchTab(tab) {
+      currentTab = tab;
+      activePostId = null;
+
+      ["home", "search", "notifications", "profile", "detail"].forEach(v => {
+        document.getElementById(`view-${v}`).classList.add("hidden");
+      });
+      document.getElementById(`view-${tab}`).classList.remove("hidden");
+      document.getElementById("floatingPostBtn").classList.remove("hidden");
+
+      // Navigatsiya ikonkalarining aktiv ko'rinishi
+      ["home", "search", "notifications", "profile"].forEach(n => {
+        const btn = document.getElementById(`nav-${n}`);
+        const box = btn.querySelector("div");
+        if (n === tab) {
+          btn.classList.remove("text-[#71767b]");
+          btn.classList.add("text-white");
+          box.className = "p-2 rounded-2xl bg-white/[0.12] backdrop-blur-md border border-white/[0.16] relative";
+        } else {
+          btn.classList.add("text-[#71767b]");
+          btn.classList.remove("text-white");
+          box.className = "p-2 rounded-2xl bg-white/[0.03] backdrop-blur-md border border-white/[0.05] relative";
+        }
+      });
+
+      if (tab === "home") renderFeed();
+      if (tab === "search") renderSearch();
+      if (tab === "notifications") renderNotifications();
+      if (tab === "profile") renderProfile();
+    }
+
+    // Qidiruv
+    function renderSearch() {
+      const q = (document.getElementById("searchInput").value || "").toLowerCase().trim();
+      const filtered = posts.filter(p =>
+        p.text.toLowerCase().includes(q) ||
+        p.author.toLowerCase().includes(q) ||
+        p.handle.toLowerCase().includes(q)
+      );
+      const container = document.getElementById("searchResults");
+      container.innerHTML = filtered.length
+        ? filtered.map(createPostHTML).join("")
+        : `<div class="py-14 text-center text-[14px] text-[#71767b]">Hech narsa topilmadi</div>`;
+    }
+
+    // Bildirishnomalar
+    function renderNotifications() {
+      const container = document.getElementById("notificationsContainer");
+      const items = [
+        { user: "Sardor Alimov", action: "postingizga izoh qoldirdi", time: "1s" },
+        { user: "Madina Karimova", action: "postingizni yoqtirdi", time: "32d" },
+        { user: "Javlonbek", action: "sizning javobingizni qoʻllab-quvvatladi", time: "2s" }
+      ];
+      container.innerHTML = items.map(n => `
+        <div class="px-4 py-3.5 border-b border-[#2f3336]/70 flex items-center gap-3">
+          <div class="w-9 h-9 rounded-full bg-white/[0.07] border border-white/10 flex items-center justify-center text-xs font-bold text-white shrink-0">
+            ${n.user.slice(0, 2).toUpperCase()}
+          </div>
+          <div class="text-[14px] leading-snug">
+            <span class="font-bold text-white">${n.user}</span>
+            <span class="text-[#71767b]"> ${n.action} · ${n.time}</span>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // Profil
+    function switchProfileSubTab(sub) {
+      profileSubTab = sub;
+      document.getElementById("profTabPosts").className = sub === "posts"
+        ? "py-3 text-white border-b-2 border-white transition"
+        : "py-3 text-[#71767b] border-b-2 border-transparent transition";
+      document.getElementById("profTabSaved").className = sub === "saved"
+        ? "py-3 text-white border-b-2 border-white transition"
+        : "py-3 text-[#71767b] border-b-2 border-transparent transition";
+      renderProfile();
+    }
+
+    function renderProfile() {
+      const myPosts = posts.filter(p => p.handle === "@admin");
+      const savedPosts = posts.filter(p => p.saved);
+
+      document.getElementById("profilePostCount").textContent = myPosts.length;
+      document.getElementById("profileSavedCount").textContent = savedPosts.length;
+
+      const list = profileSubTab === "posts" ? myPosts : savedPosts;
+      const container = document.getElementById("profileFeedContainer");
+      container.innerHTML = list.length
+        ? list.map(createPostHTML).join("")
+        : `<div class="py-14 text-center text-[14px] text-[#71767b]">Hozircha boʻsh</div>`;
+    }
+
+    // Admin statistikasi
+    function openAdminModal() {
+      updateAdminStats();
+      document.getElementById("adminModal").classList.remove("hidden");
+    }
+
+    function closeAdminModal() {
+      document.getElementById("adminModal").classList.add("hidden");
+    }
+
+    function updateAdminStats() {
+      const totalComments = posts.reduce((sum, p) => {
+        const nested = p.comments.reduce((s, c) => s + (c.replies ? c.replies.length : 0), 0);
+        return sum + p.comments.length + nested;
+      }, 0);
+      const totalViews = posts.reduce((sum, p) => sum + p.views, 0);
+
+      document.getElementById("statPosts").textContent = posts.length;
+      document.getElementById("statComments").textContent = totalComments;
+      document.getElementById("statViews").textContent = formatCount(totalViews);
+    }
+
+    // Yordamchi funksiyalar
+    function autoGrow(el) {
+      el.style.height = "auto";
+      el.style.height = el.scrollHeight + "px";
+    }
+
+    function togglePublishBtn() {
+      const val = document.getElementById("newPostText").value.trim();
+      document.getElementById("publishPostBtn").disabled = !val;
+    }
+
+    function toggleCommentBtn() {
+      const val = document.getElementById("detailCommentInput").value.trim();
+      document.getElementById("detailCommentSubmit").disabled = !val;
+    }
+
+    function toggleReplyModalBtn() {
+      const val = document.getElementById("replyModalInput").value.trim();
+      document.getElementById("submitReplyModalBtn").disabled = !val;
+    }
+
+    function escapeHTML(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Dastlabki yuklash
+    renderFeed();
+  </script>
+</body>
+</html>
