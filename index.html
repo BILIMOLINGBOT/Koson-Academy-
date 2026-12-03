@@ -23,11 +23,18 @@
       -webkit-backdrop-filter: blur(20px);
     }
     .floating-nav {
-      background: rgba(18, 18, 22, 0.76);
+      background: rgba(18, 18, 22, 0.8);
       backdrop-filter: blur(28px) saturate(180%);
       -webkit-backdrop-filter: blur(28px) saturate(180%);
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 14px 34px rgba(0, 0, 0, 0.92);
+    }
+    .half-sheet {
+      background: rgba(16, 16, 20, 0.96);
+      backdrop-filter: blur(32px) saturate(180%);
+      -webkit-backdrop-filter: blur(32px) saturate(180%);
+      border-top: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 -16px 48px rgba(0, 0, 0, 0.95);
     }
     .thread-connector {
       width: 2px;
@@ -42,8 +49,13 @@
       from { transform: translateY(28px); opacity: 0; }
       to { transform: translateY(0); opacity: 1; }
     }
+    @keyframes sheetSlideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
     .animate-slide-up { animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-    .safe-pb { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 120px); }
+    .animate-sheet-up { animation: sheetSlideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .safe-pb { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 160px); }
   </style>
 </head>
 <body class="bg-black text-[#e7e9ea] min-h-[100dvh] select-none">
@@ -66,7 +78,7 @@
     </section>
 
     <!-- DETAIL VIEW -->
-    <section id="view-detail" class="hidden pb-32">
+    <section id="view-detail" class="hidden pb-40">
       <div class="sticky top-0 z-20 glass-bar pt-[70px]">
         <div class="px-4 h-12 flex items-center gap-3">
           <button onclick="closeDetailView()" class="p-1.5 -ml-1.5 rounded-full hover:bg-white/10 text-white transition">
@@ -82,10 +94,10 @@
       <div id="detailCommentsList"></div>
 
       <!-- ZAMONAVIY IZOH YOZISH PANELI (Yuqoriroqqa ko'tarilgan) -->
-      <div class="fixed left-0 right-0 bottom-0 z-30 bg-gradient-to-t from-black via-black/95 to-transparent px-4 pt-3" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 32px);">
+      <div class="fixed left-0 right-0 bottom-0 z-30 bg-gradient-to-t from-black via-black/95 to-transparent px-4 pt-3" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 68px);">
         <div class="max-w-lg mx-auto flex items-end gap-2.5">
           <div id="commentBoxAvatar" class="w-8 h-8 rounded-full bg-zinc-800 border border-white/10 flex items-center justify-center text-xs font-bold text-white shrink-0 mb-1.5 overflow-hidden"></div>
-          <div class="flex-1 bg-[#16181c] border border-white/[0.12] focus-within:border-white/30 rounded-3xl px-3.5 py-2 flex items-end gap-2 transition shadow-[0_8px_24px_rgba(0,0,0,0.75)]">
+          <div class="flex-1 bg-[#16181c] border border-white/[0.12] focus-within:border-white/30 rounded-3xl px-3.5 py-2 flex items-end gap-2 transition shadow-[0_8px_24px_rgba(0,0,0,0.85)]">
             <textarea
               id="detailCommentInput"
               rows="1"
@@ -113,7 +125,7 @@
     onclick="openPostModal()"
     aria-label="Post"
     class="fixed right-4 z-30 w-[54px] h-[54px] rounded-[18px] bg-white text-black shadow-[0_8px_28px_rgba(255,255,255,0.22)] border border-white/40 hover:bg-zinc-200 active:scale-90 transition-all duration-200 flex items-center justify-center"
-    style="bottom: calc(env(safe-area-inset-bottom, 0px) + 102px);"
+    style="bottom: calc(env(safe-area-inset-bottom, 0px) + 138px);"
   >
     <svg class="w-6 h-6 stroke-[2.4]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -124,44 +136,40 @@
   <nav
     id="floatingNav"
     class="fixed left-4 right-4 z-40 mx-auto max-w-[310px] rounded-[26px] floating-nav px-2 transition-transform duration-300"
-    style="bottom: calc(env(safe-area-inset-bottom, 0px) + 28px);"
+    style="bottom: calc(env(safe-area-inset-bottom, 0px) + 64px);"
   ></nav>
 
   <!-- YANGI POST UCHUN ZAMONAVIY PASTDAN OCHILUVCHI YARIM OYNA -->
   <div id="postModal" onclick="closePostModal()" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-md flex items-end justify-center">
-    <div onclick="event.stopPropagation()" class="w-full max-w-lg bg-[#0e0e12] border-t border-x border-white/[0.14] rounded-t-[30px] shadow-[0_-14px_45px_rgba(0,0,0,0.92)] animate-slide-up" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);">
+    <div
+      id="postSheet"
+      onclick="event.stopPropagation()"
+      class="w-full max-w-lg h-[48dvh] min-h-[310px] max-h-[520px] half-sheet rounded-t-[32px] flex flex-col animate-sheet-up transition-transform duration-200"
+      style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);"
+    >
       <!-- Yuqori tortish chizig'i -->
-      <div class="pt-3 pb-1 flex justify-center">
-        <div class="w-10 h-1 rounded-full bg-white/20"></div>
+      <div id="postSheetHandle" class="pt-3.5 pb-2 flex justify-center cursor-grab active:cursor-grabbing touch-none shrink-0">
+        <div class="w-11 h-1.5 rounded-full bg-white/25"></div>
       </div>
 
-      <!-- Sarlavha va tugmalar -->
-      <div class="px-4 h-12 flex items-center justify-between">
+      <!-- Tugmalar qatori -->
+      <div class="px-5 h-11 flex items-center justify-between shrink-0">
         <button onclick="closePostModal()" class="text-[14px] font-medium text-[#8e8e93] hover:text-white transition">
           Bekor qilish
         </button>
-        <span class="text-[14px] font-semibold text-white">Yangi post</span>
         <button id="publishPostBtn" onclick="createPost()" disabled class="px-4 py-1.5 rounded-full bg-white text-black text-[13px] font-bold disabled:opacity-30 transition active:scale-95">
           Post
         </button>
       </div>
 
-      <!-- Kichik matn yozish oynasi -->
-      <div class="px-4 pt-2 flex gap-3">
-        <div id="postModalAvatar" class="w-9 h-9 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden mt-0.5"></div>
-        <div class="flex-1 flex flex-col">
-          <div class="flex items-center gap-1.5 mb-2">
-            <span id="postModalAuthor" class="text-[14px] font-bold text-white"></span>
-            <span id="postModalHandle" class="text-[12px] text-[#71767b]"></span>
-          </div>
-          <textarea
-            id="newPostText"
-            rows="4"
-            oninput="togglePublishBtn()"
-            placeholder="Qisqa matn yozing..."
-            class="w-full bg-white/[0.04] border border-white/[0.09] focus:border-white/25 rounded-2xl p-3.5 text-[15px] text-white placeholder-[#71767b] focus:outline-none resize-none leading-relaxed transition"
-          ></textarea>
-        </div>
+      <!-- Toza matn maydoni -->
+      <div class="px-5 pt-2 flex-1 flex flex-col">
+        <textarea
+          id="newPostText"
+          oninput="togglePublishBtn()"
+          placeholder="Nima yangiliklar?"
+          class="w-full flex-1 bg-transparent text-[16px] text-white placeholder-[#71767b] focus:outline-none resize-none leading-relaxed"
+        ></textarea>
       </div>
     </div>
   </div>
@@ -300,7 +308,6 @@
   </div>
 
   
-
   <script>
     const tg = window.Telegram?.WebApp;
     if (tg) {
@@ -464,7 +471,6 @@
             <span class="text-[12px]">${formatCount(item.views || 0)}</span>
           </div>
 
-          <!-- Save (Bosilganda oq rang) -->
           <button onclick="event.stopPropagation(); toggleSave('${type}', ${postId}, ${commentId}, ${replyId})" class="group flex items-center gap-1 ${item.saved ? 'text-white' : 'hover:text-white'} transition">
             <div class="p-1.5 rounded-full group-hover:bg-white/10">
               <svg class="w-[17px] h-[17px]" fill="${item.saved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -565,7 +571,7 @@
       document.getElementById('view-home').classList.remove('hidden');
       document.getElementById('floatingPostBtn').classList.remove('hidden');
       document.getElementById('floatingNav').classList.remove('hidden');
-      document.getElementById('floatingNav').classList.remove('translate-y-32');
+      document.getElementById('floatingNav').classList.remove('translate-y-44');
 
       if (tg?.BackButton) {
         tg.BackButton.offClick(closeDetailView);
@@ -953,10 +959,9 @@
 
     function openPostModal() {
       haptic('light');
-      document.getElementById('postModalAvatar').innerHTML = renderAvatarHTML(currentUser, 'w-9 h-9 text-xs');
-      document.getElementById('postModalAuthor').textContent = currentUser.name;
-      document.getElementById('postModalHandle').textContent = currentUser.handle;
+      const sheet = document.getElementById('postSheet');
       const input = document.getElementById('newPostText');
+      sheet.style.transform = '';
       input.value = '';
       togglePublishBtn();
       document.getElementById('postModal').classList.remove('hidden');
@@ -964,8 +969,42 @@
     }
 
     function closePostModal() {
+      const sheet = document.getElementById('postSheet');
+      sheet.style.transform = '';
       document.getElementById('postModal').classList.add('hidden');
     }
+
+    // Yarim oynaning yuqori tortish chizig'idan pastga surib yopish
+    (function initSheetSwipe() {
+      const handle = document.getElementById('postSheetHandle');
+      const sheet = document.getElementById('postSheet');
+      let startY = 0;
+      let currentDelta = 0;
+
+      handle.addEventListener('touchstart', (e) => {
+        startY = e.touches[0].clientY;
+        currentDelta = 0;
+        sheet.style.transition = 'none';
+      }, { passive: true });
+
+      handle.addEventListener('touchmove', (e) => {
+        const deltaY = e.touches[0].clientY - startY;
+        if (deltaY > 0) {
+          currentDelta = deltaY;
+          sheet.style.transform = `translateY(${deltaY}px)`;
+        }
+      }, { passive: true });
+
+      handle.addEventListener('touchend', () => {
+        sheet.style.transition = '';
+        if (currentDelta > 90) {
+          closePostModal();
+        } else {
+          sheet.style.transform = '';
+        }
+        currentDelta = 0;
+      });
+    })();
 
     function createPost() {
       const input = document.getElementById('newPostText');
@@ -1020,9 +1059,9 @@
       const nav = document.getElementById('floatingNav');
       const currentY = window.scrollY;
       if (currentY > lastScrollY && currentY > 80) {
-        nav.classList.add('translate-y-32');
+        nav.classList.add('translate-y-44');
       } else {
-        nav.classList.remove('translate-y-32');
+        nav.classList.remove('translate-y-44');
       }
       lastScrollY = currentY;
     }, { passive: true });
