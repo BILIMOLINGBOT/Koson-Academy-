@@ -2,20 +2,26 @@ const crypto = require('crypto');
 const admin = require('firebase-admin');
 
 if (!admin.apps.length) {
-  const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || '{}');
+  const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '{}');
   admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount)
+    credential: admin.credential.cert(serviceAccount),
   });
 }
 
 const db = admin.firestore();
 
-// Telegram initData imzosini serverda tekshirish
-function verifyTelegramInitData(initData, botToken) {
-  if (!initData || !botToken) return null;
-  const params = new URLSearchParams(initData);
+// 1. Telegram WebApp initData HMAC-SHA256 tekshiruvi
+function verifyTelegramInitData(initDataRaw, botToken) {
+  if (!initDataRaw || !botToken) return null;
+
+  const params = new URLSearchParams(initDataRaw);
   const hash = params.get('hash');
   if (!hash) return null;
+
+  const authDate = Number(params.get('auth_date') || 0);
+  const nowSec = Math.floor(Date.now() / 1000);
+  // 24 soatdan eski sessiyalarni rad etish
+  if (!authDate || nowSec - authDate > 86400) return null;
 
   params.delete('hash');
   const dataCheckString = Array.from(params.entries())
@@ -24,399 +30,343 @@ function verifyTelegramInitData(initData, botToken) {
     .join('\n');
 
   const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
-  const calculatedHash = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
+  const computedHash = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
 
-  if (calculatedHash !== hash) return null;
-
-  const authDate = Number(params.get('auth_date') || 0);
-  if (authDate && Math.floor(Date.now() / 1000) - authDate > 86400) {
-    return null; // 24 soatdan eski sessiyani rad etish
-  }
+  if (computedHash !== hash) return null;
 
   try {
-    return JSON.parse(params.get('user') || 'null');
+    return JSON.parse(params.get('user') || '{}');
   } catch {
     return null;
   }
 }
 
-// Vakolatli admin ekanligini tekshirish
-async function authorizeAdmin(req) {
-  const initData = req.headers['x-telegram-init-data'] || req.body?.initData || '';
+// 2. Vakolatli admin ekanligini serverda tekshirish
+async function authenticateAdmin(req) {
+  const initData = req.headers['x-telegram-init-data'] || '';
   const tgUser = verifyTelegramInitData(initData, process.env.BOT_TOKEN);
 
   if (!tgUser || !tgUser.id) {
-    return { ok: false, status: 401, error: 'Telegram autentifikatsiyasi tasdiqlanmadi' };
+    return { ok: false, status: 401, error: 'Telegram autentifikatsiyasi tasdiqlanmadi.' };
   }
 
-  const uid = String(tgUser.id);
-  const envAdmins = (process.env.ADMIN_IDS || '')
+  const adminId = String(tgUser.id);
+  const envAdmins = (process.env.ADMIN_TELEGRAM_IDS || '')
     .split(',')
-    .map(id => id.trim())
+    .map((s) => s.trim())
     .filter(Boolean);
 
-  let isAdmin = envAdmins.includes(uid);
+  let isAuthorized = envAdmins.includes(adminId);
 
-  if (!isAdmin) {
-    const userDoc = await db.collection('users').doc(uid).get();
-    if (userDoc.exists && userDoc.data()?.role === 'admin') {
-      isAdmin = true;
+  if (!isAuthorized) {
+    const adminDoc = await db.collection('admins').doc(adminId).get();
+    if (adminDoc.exists && adminDoc.data()?.active === true) {
+      isAuthorized = true;
     }
   }
 
-  if (!isAdmin) {
-    return { ok: false, status: 403, error: 'Sizda admin huquqi mavjud emas' };
+  if (!isAuthorized) {
+    return { ok: false, status: 403, error: 'Ruxsat rad etildi: Siz vakolatli admin emassiz.' };
   }
 
   return {
     ok: true,
     admin: {
-      id: uid,
-      name: [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ') || `Admin ${uid}`,
-      username: tgUser.username ? `@${tgUser.username}` : ''
-    }
+      id: adminId,
+      name: [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ').trim() || 'Admin',
+      username: tgUser.username ? `@${tgUser.username}` : `@id${adminId}`,
+    },
   };
 }
 
-// UTC+5 (O'zbekiston vaqti) bo'yicha bugun 00:00 va haftaning dushanba 00:00 nuqtalari
-function getUzTimeBounds() {
-  const OFFSET_MS = 5 * 60 * 60 * 1000;
-  const nowUtc = Date.now();
-  const uzNow = new Date(nowUtc + OFFSET_MS);
+// 3. UTC+5 bo'yicha Bugun (00:00) va Joriy Hafta (Dushanba 00:00) chegaralari
+function getUtc5Boundaries() {
+  const UTC5_MS = 5 * 60 * 60 * 1000;
+  const nowUtc5 = new Date(Date.now() + UTC5_MS);
 
   const todayStartUtcMs =
-    Date.UTC(uzNow.getUTCFullYear(), uzNow.getUTCMonth(), uzNow.getUTCDate(), 0, 0, 0, 0) - OFFSET_MS;
+    Date.UTC(nowUtc5.getUTCFullYear(), nowUtc5.getUTCMonth(), nowUtc5.getUTCDate(), 0, 0, 0, 0) -
+    UTC5_MS;
 
-  const dayOfWeek = uzNow.getUTCDay(); // 0 = Yakshanba, 1 = Dushanba
+  const dayOfWeek = nowUtc5.getUTCDay(); // 0=Yakshanba, 1=Dushanba, ..., 6=Shanba
   const daysSinceMonday = (dayOfWeek + 6) % 7;
   const weekStartUtcMs = todayStartUtcMs - daysSinceMonday * 24 * 60 * 60 * 1000;
 
   return {
-    todayStartMs: todayStartUtcMs,
-    todayStartTs: admin.firestore.Timestamp.fromMillis(todayStartUtcMs),
-    weekStartMs: weekStartUtcMs,
-    weekStartTs: admin.firestore.Timestamp.fromMillis(weekStartUtcMs)
+    todayStart: admin.firestore.Timestamp.fromMillis(todayStartUtcMs),
+    weekStart: admin.firestore.Timestamp.fromMillis(weekStartUtcMs),
   };
 }
 
-// Timestamp va numeric (ms) formatdagi createdAt maydonlarini birgalikda sanash
-async function countSince(queryRef, startTs, startMs) {
-  const [tsSnap, numSnap] = await Promise.all([
-    queryRef.where('createdAt', '>=', startTs).count().get(),
-    queryRef.where('createdAt', '>=', startMs).count().get()
-  ]);
-  return (tsSnap.data().count || 0) + (numSnap.data().count || 0);
-}
-
-// 10 ta real-vaqt statistikani hisoblash
-async function getDashboardStats() {
-  const { todayStartTs, todayStartMs, weekStartTs, weekStartMs } = getUzTimeBounds();
-
-  const usersCol = db.collection('users');
-  const postsCol = db.collection('posts');
-  // collectionGroup('comments') ham top-level "comments", ham "posts/{id}/comments" subcollectionlarni qamrab oladi
-  const commentsGroup = db.collectionGroup('comments');
-  const viewsCol = db.collection('views');
-
-  const [
-    totalUsersSnap,
-    totalPostsSnap,
-    totalCommentsSnap,
-    uniqueViewsSnap,
-    todayUsers,
-    todayPosts,
-    todayComments,
-    weekUsers,
-    weekPosts,
-    weekComments
-  ] = await Promise.all([
-    usersCol.count().get(),
-    postsCol.count().get(),
-    commentsGroup.count().get(),
-    viewsCol.count().get(),
-    countSince(usersCol, todayStartTs, todayStartMs),
-    countSince(postsCol, todayStartTs, todayStartMs),
-    countSince(commentsGroup, todayStartTs, todayStartMs),
-    countSince(usersCol, weekStartTs, weekStartMs),
-    countSince(postsCol, weekStartTs, weekStartMs),
-    countSince(commentsGroup, weekStartTs, weekStartMs)
-  ]);
-
-  let totalViews = uniqueViewsSnap.data().count || 0;
-
-  // Agar "views" kolleksiyasi hali bo'sh bo'lsa va post hujjatlarida "views" maydoni yuritilgan bo'lsa
-  if (totalViews === 0) {
-    try {
-      const sumSnap = await postsCol.aggregate({ total: admin.firestore.AggregateField.sum('views') }).get();
-      totalViews = Number(sumSnap.data().total || 0);
-    } catch {
-      totalViews = 0;
-    }
-  }
-
-  return {
-    totalUsers: totalUsersSnap.data().count || 0,
-    totalPosts: totalPostsSnap.data().count || 0,
-    totalComments: totalCommentsSnap.data().count || 0,
-    totalViews,
-    todayUsers,
-    todayPosts,
-    todayComments,
-    weekUsers,
-    weekPosts,
-    weekComments,
-    generatedAt: Date.now()
-  };
-}
-
-function formatUserDoc(doc, postsCount = 0) {
-  const d = doc.data() || {};
-  let createdAtMs = null;
-  if (d.createdAt?.toMillis) createdAtMs = d.createdAt.toMillis();
-  else if (typeof d.createdAt === 'number') createdAtMs = d.createdAt;
-  else if (typeof d.createdAt === 'string') createdAtMs = Date.parse(d.createdAt) || null;
-
-  const rawUsername = (d.username || d.handle || '').replace(/^@/, '');
-  return {
-    id: doc.id,
-    telegramId: String(d.telegramId || d.tgId || doc.id),
-    name: d.name || [d.firstName, d.lastName].filter(Boolean).join(' ') || 'Foydalanuvchi',
-    username: rawUsername ? `@${rawUsername}` : '',
-    photoUrl: d.photoUrl || d.photo_url || '',
-    verified: Boolean(d.verified),
-    createdAt: createdAtMs,
-    postsCount
-  };
-}
-
-// Foydalanuvchilarni samarali qidirish va sahifalash
-async function searchUsers({ q = '', limit = 15, cursor = '' }) {
-  const pageSize = Math.min(Math.max(Number(limit) || 15, 1), 30);
-  const raw = String(q || '').trim();
-  const usersCol = db.collection('users');
-
-  // Qidiruv bo'sh bo'lsa: oxirgi ro'yxatdan o'tganlarni sahifalab yuklash
-  if (!raw) {
-    let query = usersCol.orderBy('createdAt', 'desc').limit(pageSize + 1);
-    if (cursor) {
-      const cursorSnap = await usersCol.doc(cursor).get();
-      if (cursorSnap.exists) {
-        query = usersCol.orderBy('createdAt', 'desc').startAfter(cursorSnap).limit(pageSize + 1);
-      }
-    }
-
-    let snap;
-    try {
-      snap = await query.get();
-    } catch {
-      // Agar ayrim hujjatlarda createdAt bo'lmasa fallback
-      snap = await usersCol.limit(pageSize + 1).get();
-    }
-
-    const hasMore = snap.docs.length > pageSize;
-    const docs = snap.docs.slice(0, pageSize);
-    const nextCursor = hasMore && docs.length ? docs[docs.length - 1].id : null;
-
-    const users = await Promise.all(
-      docs.map(async doc => {
-        const pCount = await db.collection('posts').where('authorId', '==', doc.id).count().get();
-        return formatUserDoc(doc, pCount.data().count || 0);
-      })
-    );
-
-    return { users, hasMore, nextCursor };
-  }
-
-  // Qidiruv so'rovi kiritilganda: ID, Telegram ID, @username va Ism bo'yicha parallel qidirish
-  const qLower = raw.toLowerCase();
-  const qNoAt = qLower.replace(/^@/, '');
-  const qCap = qLower.charAt(0).toUpperCase() + qLower.slice(1);
-
-  const queries = [
-    usersCol.doc(raw).get(),
-    usersCol.where('telegramId', '==', raw).limit(10).get(),
-    usersCol.where('usernameLower', '>=', qNoAt).where('usernameLower', '<=', qNoAt + '\uf8ff').limit(15).get(),
-    usersCol.where('username', '>=', qNoAt).where('username', '<=', qNoAt + '\uf8ff').limit(15).get(),
-    usersCol.where('username', '>=', `@${qNoAt}`).where('username', '<=', `@${qNoAt}\uf8ff`).limit(15).get(),
-    usersCol.where('nameLower', '>=', qLower).where('nameLower', '<=', qLower + '\uf8ff').limit(15).get(),
-    usersCol.where('name', '>=', raw).where('name', '<=', raw + '\uf8ff').limit(15).get(),
-    usersCol.where('name', '>=', qCap).where('name', '<=', qCap + '\uf8ff').limit(15).get()
-  ];
-
-  if (/^\d+$/.test(raw)) {
-    queries.push(usersCol.where('telegramId', '==', Number(raw)).limit(10).get());
-  }
-
-  const results = await Promise.allSettled(queries);
-  const docMap = new Map();
-
-  for (const res of results) {
-    if (res.status !== 'fulfilled' || !res.value) continue;
-    const val = res.value;
-    if (typeof val.exists === 'boolean') {
-      if (val.exists) docMap.set(val.id, val);
-    } else if (Array.isArray(val.docs)) {
-      for (const d of val.docs) docMap.set(d.id, d);
-    }
-  }
-
-  // Katta-kichik harflarni farqlamasdan yakuniy filtrlash
-  const matchedDocs = Array.from(docMap.values()).filter(doc => {
-    const d = doc.data() || {};
-    const idStr = doc.id.toLowerCase();
-    const tgIdStr = String(d.telegramId || d.tgId || '').toLowerCase();
-    const uname = String(d.username || d.handle || '').toLowerCase();
-    const fullName = String(d.name || `${d.firstName || ''} ${d.lastName || ''}`).toLowerCase();
-    return (
-      idStr.includes(qLower) ||
-      tgIdStr.includes(qLower) ||
-      uname.includes(qNoAt) ||
-      fullName.includes(qLower)
-    );
-  });
-
-  const sliced = matchedDocs.slice(0, pageSize);
-  const users = await Promise.all(
-    sliced.map(async doc => {
-      const pCount = await db.collection('posts').where('authorId', '==', doc.id).count().get();
-      return formatUserDoc(doc, pCount.data().count || 0);
-    })
-  );
-
-  return { users, hasMore: false, nextCursor: null };
-}
-
-// Tasdiqlash belgisini (✓) berish yoki olib tashlash + Audit jurnaliga yozish
-async function setVerification({ adminUser, targetUserId, verified }) {
-  const uid = String(targetUserId || '').trim();
-  if (!uid) throw new Error('Foydalanuvchi ID ko‘rsatilmagan');
-
-  const userRef = db.collection('users').doc(uid);
-  const userSnap = await userRef.get();
-  if (!userSnap.exists) throw new Error('Foydalanuvchi bazada topilmadi');
-
-  const userData = userSnap.data() || {};
-  const nextVerified = Boolean(verified);
-  const nameLower = String(userData.name || userData.firstName || '').toLowerCase();
-  const usernameLower = String(userData.username || userData.handle || '').replace(/^@/, '').toLowerCase();
-
-  await userRef.update({
-    verified: nextVerified,
-    verifiedAt: nextVerified ? admin.firestore.FieldValue.serverTimestamp() : null,
-    verifiedBy: nextVerified ? adminUser.id : null,
-    ...(nameLower ? { nameLower } : {}),
-    ...(usernameLower ? { usernameLower } : {})
-  });
-
-  // Foydalanuvchining mavjud postlaridagi authorVerified maydonini ham yangilash
-  const userPostsSnap = await db.collection('posts').where('authorId', '==', uid).limit(450).get();
-  if (!userPostsSnap.empty) {
-    const batch = db.batch();
-    userPostsSnap.docs.forEach(pDoc => {
-      batch.update(pDoc.ref, { authorVerified: nextVerified });
-    });
-    await batch.commit();
-  }
-
-  // Audit jurnaliga yozish
-  await db.collection('admin_logs').add({
-    adminId: adminUser.id,
-    adminName: adminUser.name,
-    targetUserId: uid,
-    targetUserName: userData.name || userData.firstName || 'Foydalanuvchi',
-    targetUsername: userData.username ? `@${String(userData.username).replace(/^@/, '')}` : '',
-    action: nextVerified ? 'VERIFY_GRANTED' : 'VERIFY_REVOKED',
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    timestampMs: Date.now()
-  });
-
-  const updatedSnap = await userRef.get();
-  const pCount = await db.collection('posts').where('authorId', '==', uid).count().get();
-  return formatUserDoc(updatedSnap, pCount.data().count || 0);
-}
-
-// Audit tarixini yuklash
-async function getAuditLogs() {
-  const snap = await db
-    .collection('admin_logs')
-    .orderBy('timestampMs', 'desc')
-    .limit(20)
-    .get();
-
-  return snap.docs.map(doc => {
-    const d = doc.data() || {};
-    return {
-      id: doc.id,
-      adminId: d.adminId || '',
-      adminName: d.adminName || '',
-      targetUserId: d.targetUserId || '',
-      targetUserName: d.targetUserName || 'Foydalanuvchi',
-      targetUsername: d.targetUsername || '',
-      action: d.action || '',
-      timestampMs: d.timestampMs || (d.createdAt?.toMillis ? d.createdAt.toMillis() : Date.now())
-    };
-  });
+function formatUtc5Date(ts) {
+  if (!ts) return 'Nomaʼlum';
+  const date = ts.toDate ? ts.toDate() : new Date(ts);
+  const utc5 = new Date(date.getTime() + 5 * 3600 * 1000);
+  const dd = String(utc5.getUTCDate()).padStart(2, '0');
+  const mm = String(utc5.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = utc5.getUTCFullYear();
+  const hh = String(utc5.getUTCHours()).padStart(2, '0');
+  const min = String(utc5.getUTCMinutes()).padStart(2, '0');
+  return `${dd}.${mm}.${yyyy} ${hh}:${min}`;
 }
 
 module.exports = async function handler(req, res) {
-  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'no-store');
 
-  const auth = await authorizeAdmin(req);
+  const auth = await authenticateAdmin(req);
   if (!auth.ok) {
     return res.status(auth.status).json({ ok: false, error: auth.error });
   }
 
   try {
+    // GET SO'ROVLARI: stats | searchUsers | auditLogs
     if (req.method === 'GET') {
-      const action = req.query.action || 'dashboard';
+      const action = req.query.action || 'stats';
+
+      // A. 10 TA REAL STATISTIKA (Firestore Server-Side Aggregation - minimal read)
       if (action === 'stats') {
-        const stats = await getDashboardStats();
-        return res.status(200).json({ ok: true, stats });
-      }
-      if (action === 'searchUsers') {
-        const result = await searchUsers({
-          q: req.query.q || '',
-          limit: req.query.limit || 15,
-          cursor: req.query.cursor || ''
+        const { todayStart, weekStart } = getUtc5Boundaries();
+
+        const [
+          totalUsersSnap,
+          totalPostsSnap,
+          totalCommentsSnap,
+          totalViewsSnap,
+          todayUsersSnap,
+          todayPostsSnap,
+          todayCommentsSnap,
+          weekUsersSnap,
+          weekPostsSnap,
+          weekCommentsSnap,
+        ] = await Promise.all([
+          db.collection('users').count().get(),
+          db.collection('posts').count().get(),
+          db.collection('comments').count().get(),
+          db.collection('views').count().get(),
+          db.collection('users').where('createdAt', '>=', todayStart).count().get(),
+          db.collection('posts').where('createdAt', '>=', todayStart).count().get(),
+          db.collection('comments').where('createdAt', '>=', todayStart).count().get(),
+          db.collection('users').where('createdAt', '>=', weekStart).count().get(),
+          db.collection('posts').where('createdAt', '>=', weekStart).count().get(),
+          db.collection('comments').where('createdAt', '>=', weekStart).count().get(),
+        ]);
+
+        return res.status(200).json({
+          ok: true,
+          stats: {
+            totalUsers: totalUsersSnap.data().count,
+            totalPosts: totalPostsSnap.data().count,
+            totalComments: totalCommentsSnap.data().count,
+            totalViews: totalViewsSnap.data().count,
+            todayUsers: todayUsersSnap.data().count,
+            todayPosts: todayPostsSnap.data().count,
+            todayComments: todayCommentsSnap.data().count,
+            weekUsers: weekUsersSnap.data().count,
+            weekPosts: weekPostsSnap.data().count,
+            weekComments: weekCommentsSnap.data().count,
+          },
+          serverTimeUtc5: formatUtc5Date(new Date()),
         });
-        return res.status(200).json({ ok: true, ...result });
       }
+
+      // B. FOYDALANUVCHILARNI SERVERDA QIDIRISH VA SAHIFALASH
+      if (action === 'searchUsers') {
+        const rawQ = String(req.query.q || '').trim();
+        const limit = Math.min(Math.max(Number(req.query.limit) || 15, 1), 30);
+        const cursorId = String(req.query.cursor || '').trim();
+        const usersMap = new Map();
+
+        if (!rawQ) {
+          let query = db.collection('users').orderBy('createdAt', 'desc').limit(limit);
+          if (cursorId) {
+            const cursorDoc = await db.collection('users').doc(cursorId).get();
+            if (cursorDoc.exists) query = query.startAfter(cursorDoc);
+          }
+          const snap = await query.get();
+          snap.docs.forEach((doc) => usersMap.set(doc.id, { id: doc.id, ...doc.data() }));
+        } else {
+          const cleanId = rawQ.replace(/^(@|id)/i, '');
+          const qLower = rawQ.toLowerCase();
+          const usernameQuery = qLower.startsWith('@') ? qLower : `@${qLower}`;
+
+          const queries = [];
+
+          // 1. Ichki ID yoki Telegram ID bo'yicha to'g'ridan-to'g'ri qidiruv
+          queries.push(db.collection('users').doc(rawQ).get());
+          if (cleanId && cleanId !== rawQ) {
+            queries.push(db.collection('users').doc(cleanId).get());
+          }
+          if (/^\d+$/.test(cleanId)) {
+            queries.push(
+              db.collection('users').where('telegramId', '==', cleanId).limit(5).get(),
+              db.collection('users').where('telegramId', '==', Number(cleanId)).limit(5).get()
+            );
+          }
+
+          // 2. Username bo'yicha prefix qidiruv (katta-kichik harf farqsiz)
+          queries.push(
+            db
+              .collection('users')
+              .where('usernameLower', '>=', usernameQuery)
+              .where('usernameLower', '<=', usernameQuery + '\uf8ff')
+              .limit(limit)
+              .get()
+          );
+
+          // 3. Ism bo'yicha prefix qidiruv (katta-kichik harf farqsiz)
+          queries.push(
+            db
+              .collection('users')
+              .where('nameLower', '>=', qLower)
+              .where('nameLower', '<=', qLower + '\uf8ff')
+              .limit(limit)
+              .get()
+          );
+
+          const results = await Promise.all(queries);
+          for (const r of results) {
+            if (!r) continue;
+            if (typeof r.exists === 'boolean') {
+              if (r.exists) usersMap.set(r.id, { id: r.id, ...r.data() });
+            } else if (r.docs) {
+              r.docs.forEach((doc) => usersMap.set(doc.id, { id: doc.id, ...doc.data() }));
+            }
+          }
+        }
+
+        const rawUsers = Array.from(usersMap.values()).slice(0, limit);
+
+        // Har bir foydalanuvchining haqiqiy postlar sonini tekshirish
+        const enrichedUsers = await Promise.all(
+          rawUsers.map(async (u) => {
+            let postsCount = typeof u.postsCount === 'number' ? u.postsCount : 0;
+            if (typeof u.postsCount !== 'number') {
+              const pCountSnap = await db
+                .collection('posts')
+                .where('authorId', '==', String(u.id))
+                .count()
+                .get();
+              postsCount = pCountSnap.data().count;
+            }
+            return {
+              id: String(u.id),
+              telegramId: String(u.telegramId || u.id),
+              name: u.name || 'Foydalanuvchi',
+              username: u.username || `@id${u.id}`,
+              photoUrl: u.photoUrl || '',
+              verified: Boolean(u.verified),
+              createdAtFormatted: formatUtc5Date(u.createdAt),
+              postsCount,
+            };
+          })
+        );
+
+        const nextCursor =
+          !rawQ && enrichedUsers.length === limit
+            ? enrichedUsers[enrichedUsers.length - 1].id
+            : null;
+
+        return res.status(200).json({
+          ok: true,
+          users: enrichedUsers,
+          nextCursor,
+        });
+      }
+
+      // C. AUDIT JURNALI TARIXI
       if (action === 'auditLogs') {
-        const logs = await getAuditLogs();
+        const snap = await db
+          .collection('audit_logs')
+          .orderBy('timestamp', 'desc')
+          .limit(20)
+          .get();
+
+        const logs = snap.docs.map((doc) => {
+          const d = doc.data();
+          return {
+            id: doc.id,
+            adminId: d.adminId,
+            adminName: d.adminName || 'Admin',
+            targetUserId: d.targetUserId,
+            targetUserName: d.targetUserName || '',
+            targetUsername: d.targetUsername || '',
+            action: d.action,
+            timeFormatted: formatUtc5Date(d.timestamp),
+          };
+        });
+
         return res.status(200).json({ ok: true, logs });
       }
 
-      const [stats, usersData, logs] = await Promise.all([
-        getDashboardStats(),
-        searchUsers({ limit: 15 }),
-        getAuditLogs()
+      return res.status(400).json({ ok: false, error: 'Notoʻgʻri action parametri.' });
+    }
+
+    // POST SO'ROVI: TASDIQLASH BELGISINI BERISH YOKI OLIB TASHLASH
+    if (req.method === 'POST') {
+      const { action, targetUserId, verified } = req.body || {};
+
+      if (action !== 'setVerified' || !targetUserId || typeof verified !== 'boolean') {
+        return res.status(400).json({ ok: false, error: 'Notoʻgʻri soʻrov maʼlumotlari.' });
+      }
+
+      const userRef = db.collection('users').doc(String(targetUserId));
+      const userSnap = await userRef.get();
+
+      if (!userSnap.exists) {
+        return res.status(404).json({ ok: false, error: 'Foydalanuvchi bazada topilmadi.' });
+      }
+
+      const userData = userSnap.data();
+      const batch = db.batch();
+
+      // 1. users hujjatini yangilash
+      batch.update(userRef, {
+        verified,
+        verifiedAt: verified ? admin.firestore.FieldValue.serverTimestamp() : null,
+        verifiedBy: verified ? auth.admin.id : null,
+      });
+
+      // 2. Foydalanuvchining barcha postlari va izohlaridagi belgini yangilash
+      const [userPostsSnap, userCommentsSnap] = await Promise.all([
+        db.collection('posts').where('authorId', '==', String(targetUserId)).limit(200).get(),
+        db.collection('comments').where('authorId', '==', String(targetUserId)).limit(200).get(),
       ]);
+
+      userPostsSnap.docs.forEach((doc) => {
+        batch.update(doc.ref, { authorVerified: verified });
+      });
+
+      userCommentsSnap.docs.forEach((doc) => {
+        batch.update(doc.ref, { authorVerified: verified });
+      });
+
+      // 3. Audit jurnaliga yozish
+      const auditRef = db.collection('audit_logs').doc();
+      batch.set(auditRef, {
+        adminId: auth.admin.id,
+        adminName: auth.admin.name,
+        adminUsername: auth.admin.username,
+        targetUserId: String(targetUserId),
+        targetUserName: userData.name || 'Foydalanuvchi',
+        targetUsername: userData.username || `@id${targetUserId}`,
+        action: verified ? 'GRANT_VERIFIED' : 'REVOKE_VERIFIED',
+        previousValue: Boolean(userData.verified),
+        newValue: verified,
+        timestamp: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      await batch.commit();
+
       return res.status(200).json({
         ok: true,
-        admin: auth.admin,
-        stats,
-        ...usersData,
-        logs
+        targetUserId: String(targetUserId),
+        verified,
       });
     }
 
-    if (req.method === 'POST') {
-      const { action, targetUserId, verified } = req.body || {};
-      if (action === 'setVerification') {
-        const user = await setVerification({
-          adminUser: auth.admin,
-          targetUserId,
-          verified
-        });
-        const logs = await getAuditLogs();
-        return res.status(200).json({ ok: true, user, logs });
-      }
-      return res.status(400).json({ ok: false, error: 'Nomaʼlum amal' });
-    }
-
-    return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
+    return res.status(405).json({ ok: false, error: 'Method ruxsat etilmagan.' });
   } catch (err) {
-    console.error('Admin API xatosi:', err);
-    return res.status(500).json({ ok: false, error: err.message || 'Server xatosi yuz berdi' });
+    console.error('Admin API Error:', err);
+    return res.status(500).json({ ok: false, error: 'Server xatosi yuz berdi.' });
   }
 };
