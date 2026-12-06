@@ -4,17 +4,24 @@ import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 
 function getDb() {
   if (!getApps().length) {
-    const rawSa = process.env.FIREBASE_SERVICE_ACCOUNT;
-    if (rawSa) {
-      const serviceAccount = JSON.parse(rawSa);
-      if (serviceAccount.private_key) {
-        serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
-      }
-      initializeApp({ credential: cert(serviceAccount) });
-    } else {
+    const rawSa = (process.env.FIREBASE_SERVICE_ACCOUNT || '').trim();
+    let initialized = false;
+
+    if (rawSa.startsWith('{')) {
+      try {
+        const serviceAccount = JSON.parse(rawSa);
+        if (serviceAccount.project_id && serviceAccount.private_key) {
+          serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
+          initializeApp({ credential: cert(serviceAccount) });
+          initialized = true;
+        }
+      } catch {}
+    }
+
+    if (!initialized) {
       initializeApp({
         credential: cert({
-          projectId: process.env.FIREBASE_PROJECT_ID,
+          projectId: process.env.FIREBASE_PROJECT_ID || 'bilimilova-64833',
           clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
           privateKey: (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
         }),
@@ -74,7 +81,7 @@ function getUtc5Boundaries() {
   );
   const todayStart = new Date(todayStartUtc5 - offsetMs);
 
-  const dayOfWeek = nowUtc5.getUTCDay(); // 0 = Yakshanba, 1 = Dushanba
+  const dayOfWeek = nowUtc5.getUTCDay();
   const diffFromMonday = (dayOfWeek + 6) % 7;
   const weekStart = new Date(todayStart.getTime() - diffFromMonday * 24 * 60 * 60 * 1000);
 
@@ -104,7 +111,8 @@ function formatUtc5Date(ts) {
 export default async function handler(req, res) {
   try {
     const initData = req.headers['x-telegram-init-data'] || '';
-    const tgUser = verifyTelegramInitData(initData, process.env.BOT_TOKEN);
+    const botToken = process.env.BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN;
+    const tgUser = verifyTelegramInitData(initData, botToken);
 
     if (!tgUser?.id) {
       return res.status(401).json({ ok: false, error: 'Telegram sessiyasi tasdiqlanmadi' });
