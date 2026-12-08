@@ -1,28 +1,2569 @@
-<!DOCTYPE html><html lang="uz" class="dark"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" /><title>Lenta</title><script src="https://telegram.org/js/telegram-web-app.js"></script><script src="https://cdn.tailwindcss.com"></script><style>:root { color-scheme: dark; }* { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }html, body { margin:0; padding:0; background:#000; color:#e7e9ea; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif; overflow-x:hidden; }.glass-bar { background:rgba(0,0,0,.84); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); }.floating-nav { background:rgba(18,18,22,.8); backdrop-filter:blur(28px) saturate(180%); border:1px solid rgba(255,255,255,.14); box-shadow:inset 0 1px 0 rgba(255,255,255,.15), 0 14px 34px rgba(0,0,0,.92); }.half-sheet { background:rgba(16,16,20,.96); backdrop-filter:blur(32px) saturate(180%); border-top:1px solid rgba(255,255,255,.16); }.ios-card { background:#141415; border:1px solid rgba(255,255,255,.06); border-radius:20px; }.skeleton { background:linear-gradient(90deg,#1a1a1c 25%,#262629 50%,#1a1a1c 75%); background-size:200% 100%; animation:shimmer 1.3s infinite linear; }@keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }.thread-connector { width:2px; background:#2f3336; flex:1; min-height:18px; margin:4px 0; border-radius:9999px; }::-webkit-scrollbar { width:0; background:transparent; }@keyframes slideUp { from{transform:translateY(28px); opacity:0} to{transform:translateY(0); opacity:1} }@keyframes sheetSlideUp { from{transform:translateY(100%)} to{transform:translateY(0)} }.animate-slide-up { animation:slideUp .22s cubic-bezier(.16,1,.3,1) forwards; }.animate-sheet-up { animation:sheetSlideUp .26s cubic-bezier(.16,1,.3,1) forwards; }.safe-pb { padding-bottom:calc(env(safe-area-inset-bottom,0px) + 160px); }body.detail-open .safe-pb { padding-bottom:calc(env(safe-area-inset-bottom,0px) + 12px); }</style></head><body class="bg-black text-[#e7e9ea] min-h-[100dvh] select-none"><!-- Banner: rejim va xato uchun --><div id="modeBanner" class="hidden sticky top-0 z-[90] px-4 py-2 text-[12.5px] font-medium text-center"></div><div id="offlineBanner" class="hidden sticky top-0 z-[90] px-4 py-2 bg-amber-500 text-black text-[12.5px] font-semibold text-center">  Internet yo'q. <button onclick="retryConnection()" class="underline font-bold">Qayta urinish</button></div><header id="mainHeader" class="sticky top-0 z-30 glass-bar pt-[70px]">  <div class="px-4 h-14 flex items-center justify-between">    <a href="index.html" class="text-[22px] font-extrabold tracking-tight text-white">Lenta</a>    <button id="adminHeaderBtn" onclick="openAdminModal()" class="hidden px-3.5 py-1.5 rounded-full bg-white/[0.07] border border-white/[0.12] text-[13px] font-medium text-white flex items-center gap-1.5">      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>admin</span>    </button>  </div></header><main class="w-full safe-pb">  <section id="view-home"><div id="feedContainer"></div>    <div id="loadMoreWrap" class="hidden px-4 pb-6"><button id="loadMoreBtn" onclick="loadMorePosts()" class="w-full py-3 rounded-2xl bg-[#141415] border border-white/[0.08] text-[13px] font-semibold text-white">Yana yuklash</button></div>  </section>  <section id="view-detail" class="hidden pb-40">    <div class="sticky top-0 z-20 glass-bar pt-[70px]"><div class="px-4 h-12 flex items-center gap-3">      <button onclick="closeDetailView()" class="p-1.5 -ml-1.5 rounded-full hover:bg-white/10 text-white">        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" /></svg>      </button><span class="text-[17px] font-bold text-white">Post</span>
+<!DOCTYPE html>
+<html lang="uz" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Lenta</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { color-scheme: dark; }
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #000000;
+      color: #e7e9ea;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow-x: hidden;
+    }
+    .font-sf-display {
+      font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .glass-bar {
+      background: rgba(0, 0, 0, 0.84);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+    .floating-nav {
+      background: rgba(18, 18, 22, 0.8);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 14px 34px rgba(0, 0, 0, 0.92);
+    }
+    .half-sheet {
+      background: rgba(16, 16, 20, 0.96);
+      backdrop-filter: blur(32px) saturate(180%);
+      -webkit-backdrop-filter: blur(32px) saturate(180%);
+      border-top: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 -16px 48px rgba(0, 0, 0, 0.95);
+    }
+    .ios-card {
+      background-color: #141415;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 20px;
+    }
+    .skeleton {
+      background: linear-gradient(90deg, #1a1a1c 25%, #262629 50%, #1a1a1c 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.3s infinite linear;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    .thread-connector {
+      width: 2px;
+      background-color: #2f3336;
+      flex: 1;
+      min-height: 18px;
+      margin: 4px 0;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar { width: 0; background: transparent; }
+    @keyframes slideUp {
+      from { transform: translateY(28px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    @keyframes sheetSlideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .animate-slide-up { animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .animate-sheet-up { animation: sheetSlideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .safe-pb { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); }
+    .detail-pb { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
+  </style>
+</head>
+<body class="bg-black text-[#e7e9ea] min-h-[100dvh] select-none">
 
-    </div></div>    <div id="detailPostContent"></div>    <div id="detailCommentsList"></div>    <div id="commentsLoadMoreWrap" class="hidden px-4 py-3"><button onclick="loadMoreComments()" class="w-full py-3 rounded-2xl bg-[#141415] border border-white/[0.08] text-[13px] font-semibold">Yana izohlar</button></div>    <div class="fixed left-0 right-0 bottom-0 z-30 bg-gradient-to-t from-black via-black/95 to-transparent px-4 pt-3" style="padding-bottom:calc(env(safe-area-inset-bottom,0px) + 68px);">      <div class="max-w-lg mx-auto flex items-end gap-2.5">        <div id="commentBoxAvatar" class="w-8 h-8 rounded-full bg-zinc-800 border border-white/10 flex items-center justify-center text-xs font-bold text-white shrink-0 mb-1.5 overflow-hidden"></div>        <div class="flex-1 bg-[#16181c] border border-white/[0.12] rounded-3xl px-3.5 py-2 flex items-end gap-2">          <textarea id="detailCommentInput" rows="1" oninput="autoGrow(this); toggleCommentBtn()" placeholder="Izoh yozish..." class="w-full bg-transparent text-[15px] text-white placeholder-[#71767b] focus:outline-none resize-none max-h-28 leading-snug py-0.5"></textarea>          <button id="detailCommentSubmit" onclick="submitDetailComment()" disabled class="px-3.5 py-1.5 rounded-full bg-white text-black text-[13px] font-bold disabled:opacity-30 shrink-0">Yuborish</button>        </div>      </div>    </div>  </section></main><!-- Floating Post + Nav (dizayn o'zgarmadi) --><button id="floatingPostBtn" onclick="openPostModal()" aria-label="Post" class="fixed right-4 z-30 w-[54px] h-[54px] rounded-[18px] bg-white text-black shadow-[0_8px_28px_rgba(255,255,255,0.22)] border border-white/40 active:scale-90 flex items-center justify-center" style="bottom:calc(env(safe-area-inset-bottom,0px) + 138px);">  <svg class="w-6 h-6 stroke-[2.4]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg></button><nav id="floatingNav" class="fixed left-4 right-4 z-40 mx-auto max-w-[310px] rounded-[26px] floating-nav px-2" style="bottom:calc(env(safe-area-inset-bottom,0px) + 64px);"></nav><!-- Post, Reply, Edit, ActionSheet, Admin modallari: sening faylingdagi kabi, faqat quyida JS da tasdiqlash qo'shildi --><div id="postModal" onclick="closePostModal()" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-md flex items-end justify-center">  <div id="postSheet" onclick="event.stopPropagation()" class="w-full max-w-lg h-[48dvh] min-h-[310px] max-h-[520px] half-sheet rounded-t-[32px] flex flex-col animate-sheet-up" style="padding-bottom:calc(env(safe-area-inset-bottom,0px) + 20px);">    <div id="postSheetHandle" class="pt-3.5 pb-2 flex justify-center cursor-grab touch-none shrink-0"><div class="w-11 h-1.5 rounded-full bg-white/25"></div></div>    <div class="px-5 h-11 flex items-center justify-between shrink-0">      <button onclick="closePostModal()" class="text-[14px] font-medium text-[#8e8e93]">Bekor qilish</button>      <button id="publishPostBtn" onclick="createPost()" disabled class="px-4 py-1.5 rounded-full bg-white text-black text-[13px] font-bold disabled:opacity-30">Post</button>    </div>    <div class="px-5 pt-2 flex-1 flex flex-col"><textarea id="newPostText" oninput="togglePublishBtn()" placeholder="Nima yangiliklar?" class="w-full flex-1 bg-transparent text-[16px] text-white placeholder-[#71767b] focus:outline-none resize-none leading-relaxed"></textarea></div>  </div></div><div id="toast" class="fixed top-[136px] left-1/2 -translate-x-1/2 z-[80] hidden px-4 py-2 rounded-full bg-white text-black text-[13px] font-semibold shadow-lg"></div><!-- Delete tasdiqlash modali (YANGI) --><div id="deleteConfirmModal" class="fixed inset-0 z-[70] hidden bg-black/85 backdrop-blur-md flex items-center justify-center p-4">  <div class="w-full max-w-sm bg-[#141415] border border-white/[0.14] rounded-[26px] p-5">    <h4 class="text-[17px] font-bold text-white">O'chirishni tasdiqlaysizmi?</h4>    <p id="deleteConfirmText" class="text-[14px] text-[#8e8e93] mt-1 leading-relaxed">Bu amalni bekor qilib bo'lmaydi.</p>    <div class="grid grid-cols-2 gap-2.5 mt-5">      <button onclick="closeDeleteConfirm()" class="py-3 rounded-2xl bg-white/[0.07] text-[14px] font-semibold text-white">Bekor qilish</button>      <button id="deleteConfirmBtn" onclick="executeConfirmedDelete()" class="py-3 rounded-2xl bg-[#f4212e] text-white text-[14px] font-bold">O'chirish</button>    </div>  </div></div>1-qism: HTML tuzilmasi va yangi bannerlar. Dizayn o'zgarmadi, faqat rejim banneri, Load More va o'chirish tasdiqlashmodali qo'shildi.<!-- FIREBASE MODULI: tuzatilgan --><script type="module">import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';import { getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, getDocs, query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp, increment, arrayUnion, arrayRemove, runTransaction, writeBatch } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-const firebaseConfig = { apiKey:"...", authDomain:"...", projectId:"...", storageBucket:"...", messagingSenderId:"...", appId:"..." };
+  <!-- YUQORI PANEL: "Lenta" va "admin" -->
+  <header id="mainHeader" class="sticky top-0 z-30 glass-bar pt-[70px]">
+    <div class="px-4 h-14 flex items-center justify-between">
+      <a href="index.html" class="text-[22px] font-extrabold tracking-tight text-white">Lenta</a>
+      <div class="flex items-center gap-2">
+        <span id="connectionBadge" class="hidden px-2.5 py-1 rounded-full text-[11px] font-semibold"></span>
+        <button id="adminHeaderBtn" onclick="openAdminModal()" class="hidden px-3.5 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.12] text-[13px] font-medium text-white transition active:scale-95 flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          <span>admin</span>
+        </button>
+      </div>
+    </div>
 
-let db = null; let firebaseFailed = false;try { const app = initializeApp(firebaseConfig); db = getFirestore(app); }catch(e){ firebaseFailed = true; console.error("Firebase init xatosi", e); window.dispatchEvent(new CustomEvent('lenta-firebase-failed',{detail:String(e?.message||e)})); }
-window.LentaBackend = {  isReady: () => Boolean(db) && !firebaseFailed,  // --- VAQT ---  toMillis(ts){ if(!ts) return 0; if(typeof ts==='number') return ts; if(ts.toMillis) return ts.toMillis(); if(ts.seconds) return ts.seconds*1000; return 0; },  // --- SYNC USER: faqat o'zgarish bo'lsa ---  _lastActiveAt: 0,  async syncUser(user){    if(!db || !user?.id) throw new Error("Firebase tayyor emas");    const ref = doc(db,'users',String(user.id));    const snap = await getDoc(ref);    const base = { telegramId:String(user.id), name:user.name, nameLower:(user.name||'').toLowerCase(), username:user.handle, usernameLower:(user.handle||'').toLowerCase(), photoUrl:user.photoUrl||'', initials:user.initials||'U' };    if(!snap.exists()){ await setDoc(ref,{...base, verified:false, postsCount:0, createdAt:serverTimestamp(), lastActiveAt:serverTimestamp()}); return {...user, verified:false}; }    const old = snap.data(); const patch = {};    for(const k of Object.keys(base)){ if(old[k]!==base[k]) patch[k]=base[k]; }    const now = Date.now();    if(now - (this._lastActiveAt||0) > 15*60*1000){ patch.lastActiveAt = serverTimestamp(); this._lastActiveAt = now; }    if(Object.keys(patch).length) await updateDoc(ref, patch);    return {...user, verified: Boolean(old.verified)};  },  // --- POSTS PAGINATION ---  async fetchPostsPage(cursor, pageSize=20){    const q = cursor ? query(collection(db,'posts'), orderBy('createdAt','desc'), startAfter(cursor), limit(pageSize))                     : query(collection(db,'posts'), orderBy('createdAt','desc'), limit(pageSize));    const snap = await getDocs(q);    const posts = snap.docs.map(d=>({id:d.id, ...this._normPost(d.data())}));    return { posts, lastDoc: snap.docs[snap.docs.length-1]||null, hasMore: snap.docs.length===pageSize };  },  _normPost(data){ return { authorId:String(data.authorId||''), author:data.author||'Foydalanuvchi', handle:data.handle||'@user', photoUrl:data.photoUrl||'', initials:data.initials||'U', createdAtMillis:this.toMillis(data.createdAt), text:data.text||'', views:Number(data.viewsCount||0), likes:Number(data.likesCount||0), likedBy:Array.isArray(data.likedBy)?data.likedBy:[], savedBy:Array.isArray(data.savedBy)?data.savedBy:[], commentsCount:Number(data.commentsCount||0) }; },  subscribePosts(onUpdate, onError){ if(!db) return ()=>{}; const q = query(collection(db,'posts'), orderBy('createdAt','desc'), limit(20)); return onSnapshot(q, s=>onUpdate(s.docs.map(d=>({id:d.id, ...this._normPost(d.data())})))), err=>{ console.error("Posts listener xatosi", err); onError?.(err); }); },  subscribePost(postId, onUpdate, onError){ if(!db) return ()=>{}; return onSnapshot(doc(db,'posts',String(postId)), s=>{ if(!s.exists()) onUpdate(null); else onUpdate({id:s.id, ...this._normPost(s.data())}); }, err=>{ console.error("Post listener xatosi", err); onError?.(err); }); },  subscribeComments(postId, onUpdate, onError){ if(!db) return ()=>{}; const q = query(collection(db,'comments'), where('postId','==',String(postId)), orderBy('createdAt','asc'), limit(100)); return onSnapshot(q, s=>onUpdate(s.docs.map(d=>({id:d.id, ...d.data(), createdAtMillis:this.toMillis(d.data().createdAt)})))), err=>{ console.error("Comments listener xatosi", err); onError?.(err); }); },  async createPost(user, text){    const userSnap = await getDoc(doc(db,'users',String(user.id))); const isVerified = userSnap.exists()?Boolean(userSnap.data().verified):false;    const ref = await addDoc(collection(db,'posts'), { authorId:String(user.id), author:user.name, handle:user.handle, photoUrl:user.photoUrl||'', initials:user.initials||'U', authorVerified:isVerified, text, viewsCount:1, likesCount:0, commentsCount:0, likedBy:[], savedBy:[], createdAt:serverTimestamp() });    await setDoc(doc(db,'views', ref.id+"_"+user.id), { postId:ref.id, viewerId:String(user.id), viewedAt:serverTimestamp() });    await updateDoc(doc(db,'users',String(user.id)), { postsCount:increment(1) }).catch(e=>{ console.error("postsCount xatosi", e); throw e; });    return ref.id;  },  // --- VIEW: tranzaksiya, poyga yo'q ---  async recordUniqueView(postId, viewerId){    if(!postId||!viewerId) return;    const viewRef = doc(db,'views', String(postId)+"_"+String(viewerId));    await runTransaction(db, async(tx)=>{      const snap = await tx.get(viewRef); if(snap.exists()) return;      tx.set(viewRef, { postId:String(postId), viewerId:String(viewerId), viewedAt:serverTimestamp() });      const postRef = doc(db,'posts',String(postId)); const pSnap = await tx.get(postRef); if(!pSnap.exists()) return;      tx.update(postRef, { viewsCount: increment(1) });    });  },  // --- COMMENTS: daraxt uchun flat ro'yxat ---  async loadPostComments(postId, cursor, pageSize=30){    const q = cursor ? query(collection(db,'comments'), where('postId','==',String(postId)), orderBy('createdAt','asc'), startAfter(cursor), limit(pageSize))
+    <!-- ULANISH / XATOLIK XABARNOMASI -->
+    <div id="syncStatusBanner" class="hidden px-4 pb-2.5">
+      <div class="px-3.5 py-2 rounded-2xl bg-amber-500/10 border border-amber-400/25 flex items-center justify-between gap-2 text-[12px]">
+        <span id="syncStatusText" class="text-amber-200 leading-snug"></span>
+        <button onclick="retryFirebaseConnection()" class="px-2.5 py-1 rounded-full bg-white text-black font-bold text-[11px] shrink-0 active:scale-95 transition">
+          Qayta ulanish
+        </button>
+      </div>
+    </div>
+  </header>
 
-                     : query(collection(db,'comments'), where('postId','==',String(postId)), orderBy('createdAt','asc'), limit(pageSize));    const snap = await getDocs(q);    return { comments: snap.docs.map(d=>({id:d.id, ...d.data(), createdAtMillis:this.toMillis(d.data().createdAt)})), lastDoc: snap.docs[snap.docs.length-1]||null, hasMore: snap.docs.length===pageSize };  },  async createComment(postId, user, text, parentCommentId=null){    const userSnap = await getDoc(doc(db,'users',String(user.id))); const isVerified = userSnap.exists()?Boolean(userSnap.data().verified):false;    const ref = await addDoc(collection(db,'comments'), { postId:String(postId), parentCommentId: parentCommentId?String(parentCommentId):null, authorId:String(user.id), author:user.name, handle:user.handle, photoUrl:user.photoUrl||'', initials:user.initials||'U', authorVerified:isVerified, text, likesCount:0, likedBy:[], savedBy:[], createdAt:serverTimestamp() });    await updateDoc(doc(db,'posts',String(postId)), { commentsCount: increment(1) });    return ref.id;  },  // --- LIKE / SAVE: atomik tranzaksiya ---  async toggleReaction(colName, docId, userId, isLike, wantActive){    const ref = doc(db, colName, String(docId));    await runTransaction(db, async(tx)=>{      const snap = await tx.get(ref); if(!snap.exists()) throw new Error("Hujjat topilmadi");      const data = snap.data(); const uid = String(userId);      if(isLike){        const likedBy = Array.isArray(data.likedBy)?[...data.likedBy]:[]; const has = likedBy.includes(uid);        if(wantActive && !has) likedBy.push(uid); if(!wantActive && has) likedBy.splice(likedBy.indexOf(uid),1);        tx.update(ref, { likedBy, likesCount: Math.max(0, likedBy.length) });      } else {        const savedBy = Array.isArray(data.savedBy)?[...data.savedBy]:[]; const has = savedBy.includes(uid);        if(wantActive && !has) savedBy.push(uid); if(!wantActive && has) savedBy.splice(savedBy.indexOf(uid),1);        tx.update(ref, { savedBy });      }    });  },  // --- DELETE: 400 tadan batch, manfiyga tushmaydi ---  async deletePostCascade(postId, authorId){    let last = null;    while(true){      const q = last ? query(collection(db,'comments'), where('postId','==',String(postId)), orderBy('createdAt','asc'), startAfter(last), limit(400))                    : query(collection(db,'comments'), where('postId','==',String(postId)), orderBy('createdAt','asc'), limit(400));      const snap = await getDocs(q); if(snap.empty) break;      const batch = writeBatch(db); snap.docs.forEach(d=>batch.delete(d.ref)); await batch.commit();      if(snap.docs.length<400) break; last = snap.docs[snap.docs.length-1];    }    let vLast = null;    while(true){      const q = vLast ? query(collection(db,'views'), where('postId','==',String(postId)), startAfter(vLast), limit(400))                      : query(collection(db,'views'), where('postId','==',String(postId)), limit(400));      const snap = await getDocs(q); if(snap.empty) break;      const batch = writeBatch(db); snap.docs.forEach(d=>batch.delete(d.ref)); await batch.commit();      if(snap.docs.length<400) break; vLast = snap.docs[snap.docs.length-1];    }    await runTransaction(db, async(tx)=>{      const postRef = doc(db,'posts',String(postId)); const pSnap = await tx.get(postRef); if(pSnap.exists()) tx.delete(postRef);      if(authorId){ const uRef = doc(db,'users',String(authorId)); const uSnap = await tx.get(uRef); if(uSnap.exists()) tx.update(uRef,{ postsCount: Math.max(0, Number(uSnap.data().postsCount||0)-1) }); }    });  },  async deleteCommentCascade(postId, commentId){    const all = await getDocs(query(collection(db,'comments'), where('postId','==',String(postId))));    const byId = new Map(all.docs.map(d=>[d.id, d.data()])); const toDelete = [String(commentId)]; const queue=[String(commentId)];    while(queue.length){ const cur=queue.pop(); for(const [id,data] of byId){ if(data.parentCommentId===cur){ toDelete.push(id); queue.push(id); } } }    for(let i=0;i<toDelete.length;i+=400){ const batch=writeBatch(db); toDelete.slice(i,i+400).forEach(id=>batch.delete(doc(db,'comments',id))); await batch.commit(); }    await runTransaction(db, async(tx)=>{ const r=doc(db,'posts',String(postId)); const s=await tx.get(r); if(s.exists()) tx.update(r,{ commentsCount: Math.max(0, Number(s.data().commentsCount||0)-toDelete.length) }); });  },  async updateText(colName, docId, text){ await updateDoc(doc(db,colName,String(docId)), { text }); },  // --- NOTIFICATION: egasiga ---  async createNotification(recipientId, actor, type, postId, commentId=null){    if(String(recipientId)===String(actor.id)) return;    await addDoc(collection(db,'notifications'), { recipientId:String(recipientId), actorId:String(actor.
-id), actorName:actor.name, actorHandle:actor.handle, actorPhoto:actor.photoUrl||'', type, postId:String(postId), commentId: commentId?String(commentId):null, read:false, createdAt:serverTimestamp() });  }};window.dispatchEvent(new Event('lenta-firebase-ready'));</script>2-qism: Firebase qatlami. Tranzaksiya, pagination, daraxt uchun flat izohlar, bo'lib o'chirish, bildirishnoma funksiyasi.<script>// ============ XAVFSIZ SAQLASH, VAQT, FORMAT ============const memoryFallback = new Map();const safeStorage = {  get(key, fallback=null){ try{ const v = localStorage.getItem(key); if(v==null) return fallback; return v; }catch(e){ console.error("Storage get xatosi", e); return memoryFallback.get(key) ?? fallback; } },  set(key, val){ try{ localStorage.setItem(key, val); }catch(e){ console.error("Storage set xatosi", e); memoryFallback.set(key, val); } },  remove(key){ try{ localStorage.removeItem(key); }catch(e){ memoryFallback.delete(key); } }};function safeJSONParse(text, fallback){ try{ if(!text) return fallback; return JSON.parse(text); }catch(e){ console.error("JSON parse xatosi", e); return fallback; } }function formatTimeLabel(millis){  if(!millis) return 'yaqinda';  const diff = Date.now() - millis;  if(diff < 60*1000) return 'hozir';  if(diff < 60*60*1000) return Math.floor(diff/60000) + ' daq';  if(diff < 24*60*60*1000) return Math.floor(diff/3600000) + ' soat';  const d = new Date(millis);  return d.getDate() + '.' + String(d.getMonth()+1).padStart(2,'0') + '.' + d.getFullYear();}function formatCount(num){  const n = Number(num||0); if(n < 1000) return String(n);  if(n >= 999500) return (n/1000000).toFixed(1).replace(/\.0$/,'') + 'M';  if(n >= 1000) return (n/1000).toFixed(1).replace(/\.0$/,'') + 'K';  return String(n);}// initials: emoji ni tashlab, haqiqiy harflarfunction getInitials(name){  if(!name) return 'U';  const segments = (typeof Intl!=='undefined' && Intl.Segmenter) ? [...new Intl.Segmenter('uz',{granularity:'grapheme'}).segment(name)].map(s=>s.segment) : Array.from(name);  const letters = segments.filter(ch => /\p{L}/u.test(ch));  const words = String(name).trim().split(/\s+/).filter(w => /\p{L}/u.test(w));  if(words.length===0) return letters.slice(0,2).join('').toUpperCase() || 'U';  if(words.length===1) return Array.from(words[0]).filter(c=>/\p{L}/u.test(c)).slice(0,2).join('').toUpperCase();  const first = Array.from(words[0]).find(c=>/\p{L}/u.test(c))||'';  const second = Array.from(words[1]).find(c=>/\p{L}/u.test(c))||'';  return (first+second).toUpperCase() || 'U';}function escapeHTML(str){ return String(str||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }function showToast(msg){ const t=document.getElementById('toast'); if(!t) return; t.textContent=msg; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'), 2600); }function showModeBanner(text, isError=false){  const b=document.getElementById('modeBanner'); if(!b) return;  if(!text){ b.classList.add('hidden'); return; }  b.textContent=text; b.className = 'sticky top-0 z-[90] px-4 py-2 text-[12.5px] font-medium text-center ' + (isError ? 'bg-red-500 text-white' : 'bg-white text-black');  b.classList.remove('hidden');}
-// ============ HOLAT ============const tg = window.Telegram?.WebApp;if(tg){ tg.ready(); tg.expand(); try{ tg.setHeaderColor('#000000'); tg.setBackgroundColor('#000000'); }catch(e){ console.error(e); } }function haptic(type='light'){ try{ tg?.HapticFeedback?.impactOccurred(type); }catch(e){} }function getCurrentUser(){  const u = tg?.initDataUnsafe?.user;  if(u && u.id){ const name=[u.first_name,u.last_name].filter(Boolean).join(' ').trim()||'Foydalanuvchi';    const obj={ id:String(u.id), name, firstName:u.first_name||name.split(' ')[0], handle:u.username?`@${u.username}`:`@id${u.id}`, photoUrl:u.photo_url||'', initials:getInitials(name), verified:false };    saveUserDirectory(obj); return obj; }  const fb={ id:'tg_local_user', name:'Foydalanuvchi', firstName:'Profil', handle:'@user', photoUrl:'', initials:'U', verified:false };  saveUserDirectory(fb); return fb;}function saveUserDirectory(user){ const dir=safeJSONParse(safeStorage.get('lenta_users_v1'),'{}'); if(typeof dir!=='object'||dir===null) return; dir[user.id]={...(dir[user.id]||{}), ...user}; safeStorage.set('lenta_users_v1', JSON.stringify(dir)); }let currentUser = getCurrentUser();let isCurrentUserAdmin = false;let postsState = { list:[], lastDoc:null, hasMore:true, loading:false, loaded:false };
+  <!-- ASOSIY LENTA -->
+  <main id="mainContainer" class="w-full safe-pb">
+    <section id="view-home">
+      <div id="feedContainer"></div>
+      <div id="feedLoadMoreWrap" class="hidden px-4 pt-3 pb-4">
+        <button
+          id="feedLoadMoreBtn"
+          onclick="loadMoreFeedPosts()"
+          class="w-full py-3 rounded-2xl bg-[#141415] hover:bg-[#1c1c1e] border border-white/[0.08] text-[13px] font-semibold text-white transition active:scale-[0.99]"
+        >
+          Yana yuklash
+        </button>
+      </div>
+    </section>
 
-let localPosts = safeJSONParse(safeStorage.get('lenta_posts_local_v1'),'[]'); if(!Array.isArray(localPosts)) localPosts=[];let verifiedUsers = new Map(); // telegramId -> verifiedlet pendingReactions = new Set();let activePostId = null, activeReplyTarget=null, actionTarget=null, deleteTarget=null;let savedScrollY = 0;let commentsState = { list:[], lastDoc:null, hasMore:false, loading:false };let detailUnsubPost=null, detailUnsubComments=null, postsUnsub=null;let timeTimer=null;
-function isVerifiedFor(authorId, fallback=false){ if(verifiedUsers.has(String(authorId))) return verifiedUsers.get(String(authorId)); return fallback; }function getPostsMerged(){  const map = new Map();  for(const p of localPosts){ map.set(String(p.id), {...p, _local:true}); }  for(const p of postsState.list){ map.set(String(p.id), {...p, _local:false}); }  return [...map.values()].sort((a,b)=>(b.createdAtMillis||0)-(a.createdAtMillis||0));}function saveLocalPosts(){ safeStorage.set('lenta_posts_local_v1', JSON.stringify(localPosts)); }
-// ============ BILDIRISHNOMA: egasiga ============async function pushNotificationToOwner(ownerId, item){  if(String(ownerId)===String(currentUser.id)) return;  if(window.LentaBackend?.isReady()){    try{ await window.LentaBackend.createNotification(ownerId, currentUser, item.type, item.postId, item.commentId||null); }    catch(e){ console.error("Bildirishnoma xatosi", e); showToast('Bildirishnoma yuborilmadi'); }  } else {    const key='lenta_notifications_'+String(ownerId);    const list=safeJSONParse(safeStorage.get(key),'[]'); if(!Array.isArray(list)) return;    list.unshift({ id:Date.now(), ...item, actorId:currentUser.id, actorName:currentUser.name, actorPhoto:currentUser.photoUrl, actorInitials:currentUser.initials, time:'hozir', read:false });    safeStorage.set(key, JSON.stringify(list.slice(0,50)));  }}function renderVerifiedBadge(isVerified, sizeClass='w-[15px] h-[15px]'){  if(!isVerified) return '';  return `<svg class="${sizeClass} text-[#1d9bf0] shrink-0 inline-block" viewBox="0 0 24 24" fill="currentColor"><path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>`;}function renderAvatarHTML(user, sizeClass='w-10 h-10 text-xs'){  if(user.photoUrl) return `<img src="${escapeHTML(user.photoUrl)}" alt="${escapeHTML(user.name)}" class="${sizeClass} rounded-full object-cover border border-white/15 shrink-0" />`;  return `<div class="${sizeClass} rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center font-bold text-white shrink-0">${escapeHTML(user.initials||'U')}</div>`;}3-qism: xavfsiz saqlash, vaqt, formatCount, initials, holat va bildirishnoma manzili.// ============ RENDER: LENTA ============function renderFeed(){  const container=document.getElementById('feedContainer'); const posts=getPostsMerged();  const loadWrap=document.getElementById('loadMoreWrap');  if(!postsState.loaded){ container.innerHTML = Array(3).fill('<div class="px-4 py-4 flex gap-3"><div class="w-10 h-10 rounded-full skeleton"></div><div class="flex-1 space-y-2"><div class="w-32 h-4 rounded skeleton"></div><div class="w-full h-4 rounded skeleton"></div><div class="w-2/3 h-4 rounded skeleton"></div></div></div>').join(''); return; }  if(!posts.length){ container.innerHTML=`<div class="py-24 px-6 text-center"><p class="text-[16px] font-semibold text-white">Hozircha postlar yo'q</p><p class="text-[13px] text-[#71767b] mt-1">Yangi post yozish uchun + tugmasini bosing</p></div>`; if(loadWrap) loadWrap.classList.add('hidden'); return; }  container.innerHTML = posts.map(post=>{    const verified=isVerifiedFor(post.authorId, post.authorVerified);    return `<article onclick='openDetailView(${JSON.stringify(post.id)})' class="px-4 py-4 hover:bg-white/[0.02] transition cursor-pointer">      <div class="flex gap-3"><div onclick="event.stopPropagation(); goToProfile('${escapeHTML(post.authorId)}')" class="cursor-pointer shrink-0">${renderAvatarHTML(post,'w-10 h-10 text-xs')}</div>      <div class="flex-1 min-w-0"><div class="flex items-center justify-between gap-2"><div onclick="event.stopPropagation(); goToProfile('${escapeHTML(post.authorId)}')" class="inline-flex items-center gap-1 text-[14px] min-w-0 cursor-pointer">        <span class="font-bold text-white truncate hover:underline">${escapeHTML(post.author)}</span>${renderVerifiedBadge(verified)}<span class="text-[#71767b] truncate">${escapeHTML(post.handle)}</span><span class="text-[#71767b]">\u00b7</span><span class="text-[#71767b] shrink-0">${escapeHTML(formatTimeLabel(post.createdAtMillis))}</span>        ${post._local?'<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400">Mahalliy</span>':''}      </div>${renderMoreButton(post,'post',post.id)}</div>      <p class="text-[15px] text-[#e7e9ea] mt-1 leading-normal whitespace-pre-line break-words">${escapeHTML(post.text)}</p>${renderActionRow(post,'post',post.id)}</div></div></article>`;  }).join('');
+    <!-- DETAIL VIEW -->
+    <section id="view-detail" class="hidden">
+      <div class="sticky top-0 z-20 glass-bar pt-[70px]">
+        <div class="px-4 h-12 flex items-center gap-3">
+          <button onclick="closeDetailView()" class="p-1.5 -ml-1.5 rounded-full hover:bg-white/10 text-white transition" aria-label="Orqaga">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+            </svg>
+          </button>
+          <span class="text-[17px] font-bold text-white">Post</span>
+        </div>
+      </div>
 
-  if(loadWrap){ if(postsState.hasMore) loadWrap.classList.remove('hidden'); else loadWrap.classList.add('hidden'); }}async function loadMorePosts(){  if(postsState.loading || !postsState.hasMore) return; postsState.loading=true;  const btn=document.getElementById('loadMoreBtn'); if(btn){ btn.disabled=true; btn.textContent='Yuklanmoqda...'; }  try{    if(window.LentaBackend?.isReady()){ const res=await window.LentaBackend.fetchPostsPage(postsState.lastDoc,20); postsState.list=[...postsState.list, ...res.posts]; postsState.lastDoc=res.lastDoc; postsState.hasMore=res.hasMore; }    else { postsState.hasMore=false; }    renderFeed();  }catch(e){ console.error("Pagination xatosi",e); showToast('Postlar yuklanmadi, qayta urinib ko\'ring'); }  finally{ postsState.loading=false; if(btn){ btn.disabled=false; btn.textContent='Yana yuklash'; } }}function renderMoreButton(item, type, postId, commentId=null, replyId=null){  const isOwner=String(item.authorId)===String(currentUser.id); if(!isOwner && !isCurrentUserAdmin) return '';  return `<button onclick='event.stopPropagation(); openActionSheet(${JSON.stringify(type)}, ${JSON.stringify(postId)}, ${JSON.stringify(commentId)}, ${JSON.stringify(replyId)}, ${isOwner})' class="p-1.5 -mr-1.5 rounded-full text-[#71767b] hover:text-white hover:bg-white/10 shrink-0"><svg class="w-[18px] h-[18px]" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg></button>`;}function renderActionRow(item, type, postId, commentId=null, replyId=null){  const pArg=JSON.stringify(postId), cArg=JSON.stringify(commentId), rArg=JSON.stringify(replyId), tArg=JSON.stringify(type);  const replyCount = type==='post' ? (item.commentsCount||0) : (item.children ? item.children.length : 0);  const replyAction = type==='post' ? `event.stopPropagation(); openDetailView(${pArg})` : `event.stopPropagation(); openReplyModal(${pArg}, ${cArg}, ${rArg}, ${tArg})`;  return `<div class="flex items-center justify-between mt-3 text-[#71767b] max-w-md">    <button onclick='${replyAction}' class="group flex items-center gap-1.5 hover:text-[#1d9bf0]"><div class="p-1.5 -ml-1.5 rounded-full group-hover:bg-[#1d9bf0]/10"><svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.444 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 0 1-.923 1.785A5.969 5.969 0 0 0 6 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337Z"/></svg></div><span class="text-[12px]">${replyCount>0?formatCount(replyCount):''}</span></button>    ${type==='post' ? `<div class="flex items-center gap-1.5"><div class="p-1.5"><svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg></div><span class="text-[12px]">${formatCount(item.views||0)}</span></div>` : '<div></div>'}    <button onclick='event.stopPropagation(); toggleSave(${tArg}, ${pArg}, ${cArg}, ${rArg})' class="group flex items-center gap-1 ${item.saved?'text-white':'hover:text-white'}"><div class="p-1.5 rounded-full group-hover:bg-white/10"><svg class="w-[17px] h-[17px]" fill="${item.saved?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0Z"/></svg></div></button>    <button onclick='event.stopPropagation(); toggleLike(${tArg}, ${pArg}, ${cArg}, ${rArg})' class="group flex items-center gap-1 ${item.liked?'text-[#f91880]':'hover:text-[#f91880]'}"><div class="p-1.5 rounded-full group-hover:bg-[#f91880]/10"><svg class="w-[17px] h-[17px]" fill="${item.liked?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z"/></svg></div><span class="text-[12px]">${item.likes>0?formatCount(item.likes):''}</span></button>    <button onclick="event.stopPropagation(); shareItem()" class="group flex items-center hover:text-[#1d9bf0]"><div class="p-1.5 -mr-1.5 rounded-full group-hover:bg-[#1d9bf0]/10"><svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5"/></svg></div></button>  </div>`;}
-// ============ DETAIL VIEW ============async function openDetailView(postId){  const post = getPostsMerged().find(p=>String(p.id)===String(postId));  if(!post && postsState.loaded){ showToast('Post topilmadi'); return; }  if(!post && !postsState.loaded){ showToast('Post yuklanmoqda...'); await waitForPostsLoaded(); const p2=getPostsMerged().find(p=>String(p.id)===String(postId)); if(!p2){ showToast('Post topilmadi'); return; } return openDetailView(postId); }  savedScrollY = window.scrollY; activePostId = post.id;  document.getElementById('mainHeader').classList.add('hidden'); document.getElementById('view-home').classList.add('hidden'); document.getElementById('view-detail').classList.remove('hidden');  document.getElementById('floatingPostBtn').classList.add('hidden'); document.getElementById('floatingNav').classList.add('hidden'); document.body.classList.add('detail-open');  if(tg?.BackButton){ tg.BackButton.show(); tg.BackButton.onClick(closeDetailView); }
+      <div id="detailPostContent"></div>
+      <div id="detailCommentsList"></div>
+      <div id="detailCommentsLoadMoreWrap" class="hidden px-4 pt-2 pb-4">
+        <button
+          id="detailCommentsLoadMoreBtn"
+          onclick="loadMoreDetailComments()"
+          class="w-full py-2.5 rounded-2xl bg-[#141415] hover:bg-[#1c1c1e] border border-white/[0.08] text-[12.5px] font-semibold text-white transition active:scale-[0.99]"
+        >
+          Ko‘proq izohlarni yuklash
+        </button>
+      </div>
 
-  renderDetailContent(post); window.scrollTo({top:0});  commentsState={ list:[], lastDoc:null, hasMore:false, loading:true };  renderDetailCommentsSkeleton();  if(detailUnsubPost) detailUnsubPost(); if(detailUnsubComments) detailUnsubComments();  if(window.LentaBackend?.isReady()){    try{ await window.LentaBackend.recordUniqueView(post.id, currentUser.id); }catch(e){ console.error("View xatosi",e); }    detailUnsubPost = window.LentaBackend.subscribePost(post.id, (fresh)=>{ if(!fresh){ closeDetailView(); showToast('Post o\'chirildi'); return; } const idx=postsState.list.findIndex(p=>String(p.id)===String(fresh.id)); if(idx>=0) postsState.list[idx]={...postsState.list[idx], ...fresh, liked:fresh.likedBy.includes(currentUser.id), saved:fresh.savedBy.includes(currentUser.id)}; if(String(activePostId)===String(post.id)) renderDetailContent({...fresh, liked:fresh.likedBy.includes(currentUser.id), saved:fresh.savedBy.includes(currentUser.id)}); }, (e)=>showToast('Post yangilanmadi: '+e.message));    detailUnsubComments = window.LentaBackend.subscribeComments(post.id, (flat)=>{ commentsState.list=flat; commentsState.loading=false; renderDetailComments(); }, (e)=>{ commentsState.loading=false; showToast('Izohlar yuklanmadi'); });  } else {    commentsState.loading=false; renderDetailComments();  }}function closeDetailView(){  activePostId=null; if(detailUnsubPost) detailUnsubPost(); if(detailUnsubComments) detailUnsubComments(); detailUnsubPost=detailUnsubComments=null;  document.getElementById('view-detail').classList.add('hidden'); document.getElementById('mainHeader').classList.remove('hidden'); document.getElementById('view-home').classList.remove('hidden');  document.getElementById('floatingPostBtn').classList.remove('hidden'); document.getElementById('floatingNav').classList.remove('hidden'); document.body.classList.remove('detail-open');  if(tg?.BackButton){ tg.BackButton.offClick(closeDetailView); tg.BackButton.hide(); }  renderFeed(); requestAnimationFrame(()=>window.scrollTo({top:savedScrollY||0}));}function waitForPostsLoaded(){ return new Promise(res=>{ if(postsState.loaded) return res(); const iv=setInterval(()=>{ if(postsState.loaded){ clearInterval(iv); res(); } },200); setTimeout(()=>{ clearInterval(iv); res(); },5000); }); }function renderDetailContent(post){  const verified=isVerifiedFor(post.authorId, post.authorVerified);  document.getElementById('detailPostContent').innerHTML=`<div class="px-4 pt-3 pb-4"><div class="flex items-center justify-between gap-3"><div onclick="goToProfile('${escapeHTML(post.authorId)}')" class="inline-flex items-center gap-3 min-w-0 cursor-pointer">${renderAvatarHTML(post,'w-11 h-11 text-sm')}<div class="min-w-0"><div class="text-[16px] font-bold text-white truncate inline-flex items-center gap-1"><span>${escapeHTML(post.author)}</span>${renderVerifiedBadge(verified,'w-[16px] h-[16px]')}</div><div class="text-[13px] text-[#71767b] truncate">${escapeHTML(post.handle)} \u00b7 ${escapeHTML(formatTimeLabel(post.createdAtMillis))}</div></div></div>${renderMoreButton(post,'post',post.id)}</div><p class="text-[17px] text-white mt-3.5 leading-relaxed whitespace-pre-line break-words">${escapeHTML(post.text)}</p><div class="mt-3 pt-1">${renderActionRow(post,'post',post.id)}</div></div>`;}function renderDetailCommentsSkeleton(){ document.getElementById('detailCommentsList').innerHTML = Array(2).fill('<div class="px-4 pt-3.5 flex gap-3"><div class="w-9 h-9 rounded-full skeleton"></div><div class="flex-1 space-y-2"><div class="w-24 h-3 rounded skeleton"></div><div class="w-full h-3 rounded skeleton"></div></div></div>').join(''); }4-qism: lenta, pagination, Detail View, realtime listenerlar, scroll ni saqlash.// ============ IZOH DARAxtI: istalgan chuqurlik ============function buildCommentTree(flat){  const byId=new Map(); flat.forEach(c=>byId.set(String(c.id), {...c, children:[], liked:(c.likedBy||[]).includes(currentUser.id), saved:(c.savedBy||[]).includes(currentUser.id), createdAtMillis:c.createdAtMillis||0 }));  const roots=[];  for(const c of byId.values()){    const parentId=c.parentCommentId?String(c.parentCommentId):null;    if(parentId && byId.has(parentId) && parentId!==String(c.id)) byId.get(parentId).children.push(c);    else roots.push(c);  }  const sortRec=(arr)=>{ arr.sort((a,b)=>a.createdAtMillis-b.createdAtMillis); arr.forEach(x=>sortRec(x.children)); };  sortRec(roots); return roots;}function renderCommentNode(comment, postId, depth=0){  const verified=isVerifiedFor(comment.authorId, comment.authorVerified);  const indent = depth>0 ? `style="margin-left:${Math.min(depth,4)*28}px"` : '';  const childrenHtml = comment.children.map(ch=>renderCommentNode(ch, postId, depth+1)).join('');  return `<div class="px-4 pt-3.5 pb-2" ${indent}><div class="flex gap-3">    <div class="flex flex-col items-center shrink-0"><div onclick="goToProfile('${escapeHTML(comment.authorId)}')" class="cursor-pointer">${renderAvatarHTML(comment,'w-9 h-9 text-xs')}</div>${comment.children.length?'<div class="thread-connector"></div>':''}</div>    <div class="flex-1 min-w-0 pb-2"><div class="flex items-center justify-between gap-2"><div onclick="goToProfile('${escapeHTML(comment.authorId)}')" class="inline-flex items-center gap-1 text-[14px] min-w-0 cursor-pointer"><span class="font-bold text-white truncate">${escapeHTML(comment.author)}</span>${renderVerifiedBadge(verified)}<span class="text-[#71767b] truncate">${escapeHTML(comment.handle)}</span><span class="text-[#71767b]">\u00b7</span><span class="text-[#71767b] shrink-0">${escapeHTML(formatTimeLabel(comment.createdAtMillis))}</span></div>${renderMoreButton(comment,'comment',postId,comment.id)}</div>    <p class="text-[15px] text-[#e7e9ea] mt-1 leading-normal whitespace-pre-line break-words">${
-escapeHTML(comment.text)}</p>${renderActionRow(comment,'comment',postId,comment.id)}</div></div>${childrenHtml}</div>`;}function renderDetailComments(){  const el=document.getElementById('detailCommentsList');  if(commentsState.loading){ renderDetailCommentsSkeleton(); return; }  const tree=buildCommentTree(commentsState.list);  if(!tree.length){ el.innerHTML=`<div class="py-12 text-center text-[14px] text-[#71767b]">Hozircha izohlar yo'q</div>`; return; }  const postId=activePostId;  el.innerHTML=tree.map(c=>renderCommentNode(c, postId, 0)).join('');  const wrap=document.getElementById('commentsLoadMoreWrap'); if(wrap){ if(commentsState.hasMore) wrap.classList.remove('hidden'); else wrap.classList.add('hidden'); }}async function loadMoreComments(){ if(!activePostId||commentsState.loading) return; commentsState.loading=true; try{ const res=await window.LentaBackend.loadPostComments(activePostId, commentsState.lastDoc, 30); commentsState.list=[...commentsState.list, ...res.comments]; commentsState.lastDoc=res.lastDoc; commentsState.hasMore=res.hasMore; }catch(e){ console.error(e); showToast('Izohlar yuklanmadi'); } finally{ commentsState.loading=false; renderDetailComments(); } }
-// ============ LIKE / SAVE: xato yashirilmaydi ============async function toggleLike(type, postId, commentId, replyId){  const key=`like:${type}:${postId}:${commentId||''}:${replyId||''}`; if(pendingReactions.has(key)) return; pendingReactions.add(key);  const posts=getPostsMerged(); const post=posts.find(p=>String(p.id)===String(postId)); if(!post){ pendingReactions.delete(key); return; }  let item=post, colName='posts', targetDocId=postId;  if(type!=='post'){ const flat=commentsState.list; const target=flat.find(c=>String(c.id)===String(commentId||replyId)); if(!target){ pendingReactions.delete(key); return; } item=target; colName='comments'; targetDocId=target.id; }  const prevLiked=item.liked, prevLikes=item.likes;  const want=!prevLiked;  try{    if(window.LentaBackend?.isReady()){ await window.LentaBackend.toggleReaction(colName, targetDocId, currentUser.id, true, want); }    else { item.liked=want; item.likes=Math.max(0,(item.likes||0)+(want?1:-1)); }    item.liked=want; item.likes=Math.max(0,(prevLikes||0)+(want?1:-1));    if(want) pushNotificationToOwner(post.authorId, {type: type==='post'?'like':'like', postId:post.id, commentId: commentId||null});    if(activePostId) { const fresh=getPostsMerged().find(p=>String(p.id)===String(postId)); if(fresh) renderDetailContent(fresh); renderDetailComments(); } else renderFeed();  }catch(e){ console.error("Like xatosi",e); showToast('Like saqlanmadi, qayta urinib ko\'ring'); item.liked=prevLiked; item.likes=prevLikes; if(activePostId) renderDetailContent(post); else renderFeed(); }  finally{ setTimeout(()=>pendingReactions.delete(key), 350); }}async function toggleSave(type, postId, commentId, replyId){  const key=`save:${type}:${postId}:${commentId||''}:${replyId||''}`; if(pendingReactions.has(key)) return; pendingReactions.add(key);  const post=getPostsMerged().find(p=>String(p.id)===String(postId)); if(!post){ pendingReactions.delete(key); return; }  let item=post, colName='posts', targetDocId=postId;  if(type!=='post'){ const target=commentsState.list.find(c=>String(c.id)===String(commentId||replyId)); if(!target){ pendingReactions.delete(key); return; } item=target; colName='comments'; targetDocId=target.id; }  const prev=item.saved; const want=!prev;  try{ if(window.LentaBackend?.isReady()) await window.LentaBackend.toggleReaction(colName, targetDocId, currentUser.id, false, want); item.saved=want;    if(activePostId) renderDetailComments(); else renderFeed();  }catch(e){ console.error("Save xatosi",e); showToast('Saqlashda xatolik, qayta urinib ko\'ring'); item.saved=prev; if(activePostId) renderDetailComments(); else renderFeed(); }  finally{ setTimeout(()=>pendingReactions.delete(key), 350); }}
-// ============ POST / IZOH / JAVOB: tugma bloklanadi ============async function createPost(){  const input=document.getElementById('newPostText'); const text=input.value.trim(); if(!text) return;  const btn=document.getElementById('publishPostBtn'); btn.disabled=true; const oldText=btn.textContent; btn.textContent='Yuborilmoqda...';  try{    if(window.LentaBackend?.isReady()){ await window.LentaBackend.createPost(currentUser, text); }    else { const newPost={ id:'local_'+Date.now(), authorId:currentUser.id, author:currentUser.name, handle:currentUser.handle, photoUrl:currentUser.photoUrl, initials:currentUser.initials, authorVerified:currentUser.verified, text, views:1, likes:0, liked:false, saved:false, commentsCount:0, createdAtMillis:Date.now(), _local:true }; localPosts.unshift(newPost); saveLocalPosts(); showModeBanner('Mahalliy rejim: post faqat shu qurilmada saqlandi'); }    haptic('medium'); closePostModal(); if(activePostId) closeDetailView(); else renderFeed();  }catch(e){ console.error("Post yaratish xatosi",e); showToast('Post yuborilmadi: '+(e.message||'xatolik')); }  finally{ btn.disabled=false; btn.textContent=oldText; togglePublishBtn(); }}async function submitDetailComment(){  const input=document.getElementById('detailCommentInput'); const text=input.value.trim(); if(
-!text||!activePostId) return;  const btn=document.getElementById('detailCommentSubmit'); btn.disabled=true; const old=btn.textContent; btn.textContent='...';  try{    let commentId='local_'+Date.now();    if(window.LentaBackend?.isReady()){ commentId=await window.LentaBackend.createComment(activePostId, currentUser, text, null); }    else { commentsState.list.push({ id:commentId, postId:activePostId, parentCommentId:null, authorId:currentUser.id, author:currentUser.name, handle:currentUser.handle, photoUrl:currentUser.photoUrl, initials:currentUser.initials, authorVerified:currentUser.verified, text, likesCount:0, likedBy:[], savedBy:[], createdAtMillis:Date.now() }); }    const post=getPostsMerged().find(p=>String(p.id)===String(activePostId)); if(post) pushNotificationToOwner(post.authorId, {type:'comment', postId:post.id});    haptic('medium'); input.value=''; input.style.height='auto'; toggleCommentBtn(); if(!window.LentaBackend?.isReady()) renderDetailComments();  }catch(e){ console.error("Izoh xatosi",e); showToast('Izoh yuborilmadi, qayta urinib ko\'ring'); }  finally{ btn.disabled=false; btn.textContent=old; toggleCommentBtn(); }}function openReplyModal(postId, commentId, replyId, type){  // replyId bo'lsa aynan o'sha javobga, bo'lmasa izohga javob  const targetId = replyId && String(replyId)!=='null' ? replyId : commentId;  const target = commentsState.list.find(c=>String(c.id)===String(targetId));  if(!target) return;  activeReplyTarget={ postId, parentId: target.id, target };  // Modalni to'ldirish: sening faylingdagi ID lar bilan bir xil  const av=document.getElementById('replyTargetAvatar'); if(av) av.innerHTML=renderAvatarHTML(target,'w-10 h-10 text-xs');  const au=document.getElementById('replyTargetAuthor'); if(au) au.innerHTML=`<span>${escapeHTML(target.author)}</span>${renderVerifiedBadge(isVerifiedFor(target.authorId, target.authorVerified))}`;  const rh=document.getElementById('replyTargetHandle'); if(rh) rh.textContent=target.handle;  const rt=document.getElementById('replyTargetTime'); if(rt) rt.textContent=formatTimeLabel(target.createdAtMillis);  const rtx=document.getElementById('replyTargetText'); if(rtx) rtx.textContent=target.text;  const rm=document.getElementById('replyTargetMention'); if(rm) rm.textContent=target.handle;  const myAv=document.getElementById('replyMyAvatar'); if(myAv) myAv.innerHTML=renderAvatarHTML(currentUser,'w-10 h-10 text-xs');  const myAu=document.getElementById('replyMyAuthor'); if(myAu) myAu.innerHTML=`<span>${escapeHTML(currentUser.name)}</span>${renderVerifiedBadge(currentUser.verified)}`;  const myH=document.getElementById('replyMyHandle'); if(myH) myH.textContent=currentUser.handle;  const inp=document.getElementById('replyModalInput'); if(inp){ inp.value=''; toggleReplyModalBtn(); }  const modal=document.getElementById('replyModal'); if(modal) modal.classList.remove('hidden');  setTimeout(()=>inp?.focus(),80);}function closeReplyModal(){ activeReplyTarget=null; document.getElementById('replyModal')?.classList.add('hidden'); }async function submitNestedReply(){  if(!activeReplyTarget) return; const input=document.getElementById('replyModalInput'); const text=input.value.trim(); if(!text) return;  const btn=document.getElementById('submitReplyModalBtn'); btn.disabled=true;  try{    let replyId='local_'+Date.now();    if(window.LentaBackend?.isReady()){ replyId=await window.LentaBackend.createComment(activeReplyTarget.postId, currentUser, text, activeReplyTarget.parentId); }    else { commentsState.list.push({ id:replyId, postId:activeReplyTarget.postId, parentCommentId:activeReplyTarget.parentId, authorId:currentUser.id, author:currentUser.name, handle:currentUser.handle, photoUrl:currentUser.photoUrl, initials:currentUser.initials, authorVerified:currentUser.verified, text, likesCount:0, likedBy:[], savedBy:[], createdAtMillis:Date.now() }); }    const post=getPostsMerged().find(p=>String(p.id)===String(activeReplyTarget.postId)); if(post) pushNotificationToOwner(post.authorId, {type:'reply', postId:post.id, commentId:activeReplyTarget.parentId});    // Javob egasiga ham bildirishnoma    if(activeReplyTarget.target && String(activeReplyTarget.target.authorId)!==String(currentUser.id)) pushNotificationToOwner(activeReplyTarget.target.authorId, {type:'reply', postId:activeReplyTarget.postId, commentId:activeReplyTarget.parentId});    haptic('medium'); closeReplyModal(); if(String(activePostId)===String(activeReplyTarget?.postId)) renderDetailComments();  }catch(e){ console.error("Javob xatosi",e); showToast('Javob yuborilmadi'); }  finally{ btn.disabled=false; toggleReplyModalBtn(); }}
-// ============ O'CHIRISH: tasdiqlash bilan ============function openDeleteConfirm(type, postId, commentId){ deleteTarget={type, postId, commentId}; const txt=document.getElementById('deleteConfirmText'); if(txt) txt.textContent = type==='post' ? 'Post va uning barcha izohlari o\'chiriladi.' : 'Izoh va uning barcha javoblari o\'chiriladi.'; document.getElementById('deleteConfirmModal')?.classList.remove('hidden'); }function closeDeleteConfirm(){ deleteTarget=null; document.getElementById('deleteConfirmModal')?.classList.add('hidden'); }async function executeConfirmedDelete(){  if(!deleteTarget) return; const {type, postId, commentId}=deleteTarget; const btn=document.getElementById('deleteConfirmBtn'); btn.disabled=true; btn.textContent='O\'chirilmoqda...';  try{    if(window.LentaBackend?.isReady()){
-      if(type==='post'){ const p=getPostsMerged().find(x=>String(x.id)===String(postId)); await window.LentaBackend.deletePostCascade(postId, p?.authorId); }      else await window.LentaBackend.deleteCommentCascade(postId, commentId);    } else {      if(type==='post'){ localPosts=localPosts.filter(p=>String(p.id)!==String(postId)); postsState.list=postsState.list.filter(p=>String(p.id)!==String(postId)); saveLocalPosts(); }      else { const ids=new Set([String(commentId)]); let changed=true; while(changed){ changed=false; for(const c of commentsState.list){ if(c.parentCommentId && ids.has(String(c.parentCommentId)) && !ids.has(String(c.id))){ ids.add(String(c.id)); changed=true; } } } commentsState.list=commentsState.list.filter(c=>!ids.has(String(c.id))); }    }    haptic('medium'); closeDeleteConfirm();    if(type==='post' && String(activePostId)===String(postId)) closeDetailView(); else if(activePostId) renderDetailComments(); else renderFeed();    showToast('O\'chirildi');  }catch(e){ console.error("O'chirish xatosi",e); showToast('O\'chirishda xatolik: '+(e.message||'')); }  finally{ btn.disabled=false; btn.textContent='O\'chirish'; }}function openActionSheet(type, postId, commentId=null, replyId=null, isOwner=false){  haptic('light'); actionTarget={type, postId, commentId, replyId, isOwner};  const editBtn=document.getElementById('sheetEditBtn'); if(editBtn){ if(isOwner) editBtn.classList.remove('hidden'); else editBtn.classList.add('hidden'); }  document.getElementById('actionSheet')?.classList.remove('hidden');}function closeActionSheet(){ document.getElementById('actionSheet')?.classList.add('hidden'); }function triggerDeleteFromSheet(){  if(!actionTarget) return; const {type, postId, commentId, replyId}=actionTarget; closeActionSheet();  const delId = type==='reply' ? replyId : (type==='comment' ? commentId : null);  openDeleteConfirm(type, postId, delId); actionTarget=null;}// triggerEditFromSheet, saveEditedItem, goToProfile, shareItem, openPostModal, closePostModal, autoGrow, toggle* funksiyalari sening faylingdagi kabi, faqat saveEditedItem da xato ko'rsatiladi va tugma bloklanadi.function goToProfile(authorId){ haptic('light'); window.location.href=`profil.html?uid=${encodeURIComponent(authorId)}`; }function shareItem(){ haptic('light'); if(navigator.clipboard) navigator.clipboard.writeText(window.location.href).catch(e=>{ console.error("Clipboard xatosi",e); showToast('Havolani nusxalashda xatolik'); }); showToast('Havola nusxalandi'); }function openPostModal(){ haptic('light'); const inp=document.getElementById('newPostText'); if(inp){ inp.value=''; togglePublishBtn(); } document.getElementById('postModal')?.classList.remove('hidden'); setTimeout(()=>inp?.focus(),100); }function closePostModal(){ document.getElementById('postModal')?.classList.add('hidden'); }function autoGrow(el){ el.style.height='auto'; el.style.height=el.scrollHeight+'px'; }function togglePublishBtn(){ const b=document.getElementById('publishPostBtn'); if(b) b.disabled=!document.getElementById('newPostText').value.trim(); }function toggleCommentBtn(){ const b=document.getElementById('detailCommentSubmit'); if(b) b.disabled=!document.getElementById('detailCommentInput').value.trim(); }function toggleReplyModalBtn(){ const b=document.getElementById('submitReplyModalBtn'); if(b) b.disabled=!document.getElementById('replyModalInput').value.trim(); }function toggleSaveEditBtn(){ const b=document.getElementById('saveEditBtn'); if(b) b.disabled=!document.getElementById('editModalInput').value.trim(); }function retryConnection(){ showToast('Qayta ulanmoqda...'); window.location.reload(); }
-// ============ INIT ============function renderFloatingNav(active){  const nav=document.getElementById('floatingNav'); if(!nav) return;  const avatar = currentUser.photoUrl ? `<img src="${escapeHTML(currentUser.photoUrl)}" class="w-7 h-7 rounded-full object-cover ring-2 ${active==='profile'?'ring-white':'ring-white/25'}" />` : `<span class="w-7 h-7 rounded-full bg-white/15 text-[11px] font-bold flex items-center justify-center ring-2 ${active==='profile'?'ring-white':'ring-white/20'}">${escapeHTML(currentUser.initials)}</span>`;  nav.innerHTML=`<div class="h-[60px] grid grid-cols-4 items-center gap-1">    <a href="index.html" class="flex items-center justify-center h-11 rounded-[20px] ${active==='home'?'bg-white/[0.15] text-white':'text-[#71767b]'}">\u2302</a>    <a href="qidiruv.html" class="flex items-center justify-center h-11 rounded-[20px] text-[#71767b]">\u2315</a>    <a href="notification.html" class="flex items-center justify-center h-11 rounded-[20px] text-[#71767b]">\u    <a href="profil.html" class="flex items-center justify-center h-11 rounded-[20px]">${avatar}</a></div>`;  // Yuqoridagi emoji o'rniga sening faylingdagi SVG larni saqla. Bu yerda qisqartirildi.}async function checkAdminAccess(){ if(!tg?.initData) return; try{ const res=await fetch('/api/admin?action=check',{headers:{'Content-Type':'application/json','X-Telegram-Init-Data':tg.initData}}); const data=await res.json(); if(res.ok && data.ok && data.isAdmin){ isCurrentUserAdmin=true; document.getElementById('adminHeaderBtn')?.classList.remove('hidden'); renderFeed(); } }catch(e){ console.error("Admin tekshiruv xatosi",e); } }function startTimeUpdater(){ if(timeTimer) clearInterval(timeTimer); timeTimer=setInterval(()=>{ if(!activePostId) renderFeed(); else { const p=getPostsMerged().find(x=>String(x.id)===String(activePostId)); if(p) renderDetailContent(p); renderDetailComments(); } }, 30000); }window.addEventListener('online', ()=>{ document.getElementById('offlineBanner')?.classList.add('hidden'); showToast('Internet tiklandi'); });window.addEventListener('offline', ()=>{ document.getElementById('offlineBanner')?.classList.remove(
-'hidden'); });window.addEventListener('pagehide', ()=>{ if(postsUnsub) postsUnsub(); if(detailUnsubPost) detailUnsubPost(); if(detailUnsubComments) detailUnsubComments(); if(timeTimer) clearInterval(timeTimer); });window.addEventListener('lenta-firebase-ready', async()=>{  if(!window.LentaBackend?.isReady()){ showModeBanner('Serverga ulanib bo\'lmadi. Mahalliy rejimda ishlayapti.', true); postsState.loaded=true; renderFeed(); return; }  try{ const synced=await window.LentaBackend.syncUser(currentUser); if(synced) currentUser=synced; }catch(e){ console.error("syncUser xatosi",e); showToast('Profil sinxronlanmadi, qayta urinib ko\'ring'); }  postsState.loading=true;  try{ const first=await window.LentaBackend.fetchPostsPage(null,20); postsState.list=first.posts; postsState.lastDoc=first.lastDoc; postsState.hasMore=first.hasMore; postsState.loaded=true; }  catch(e){ console.error("Posts yuklash xatosi",e); showModeBanner('Postlar yuklanmadi: '+(e.message||''), true); postsState.loaded=true; }  renderFeed();  postsUnsub = window.LentaBackend.subscribePosts((posts)=>{ // Realtime: yangi postlar boshiga qo'shiladi, eskilar yangilanadi    const map=new Map(postsState.list.map(p=>[String(p.id),p])); posts.forEach(p=>map.set(String(p.id), {...p, liked:p.likedBy.includes(currentUser.id), saved:p.savedBy.includes(currentUser.id)})); postsState.list=[...map.values()].sort((a,b)=>(b.createdAtMillis||0)-(a.createdAtMillis||0)); if(!activePostId) renderFeed();  }, (e)=>{ showModeBanner('Realtime yangilanish to\'xtadi: '+e.message, true); });  const urlPostId=new URLSearchParams(window.location.search).get('post'); if(urlPostId) openDetailView(urlPostId);});window.addEventListener('lenta-firebase-failed', (e)=>{ showModeBanner('Firebase yuklanmadi: '+e.detail+'. Mahalliy rejim.', true); postsState.loaded=true; renderFeed(); });if(!navigator.onLine) document.getElementById('offlineBanner')?.classList.remove('hidden');document.getElementById('commentBoxAvatar') && (document.getElementById('commentBoxAvatar').innerHTML=renderAvatarHTML(currentUser,'w-8 h-8 text-xs'));renderFloatingNav('home'); renderFeed(); checkAdminAccess(); startTimeUpdater();if(!window.LentaBackend){ showModeBanner('Firebase moduli yuklanmoqda...', false); }</script></body></html>
+      <!-- ZAMONAVIY IZOH YOZISH PANELI (Navigatsiya yashirilgani uchun ortiqcha 68px olib tashlandi) -->
+      <div class="fixed left-0 right-0 bottom-0 z-30 bg-gradient-to-t from-black via-black/95 to-transparent px-4 pt-3" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);">
+        <div class="max-w-lg mx-auto flex items-end gap-2.5">
+          <div id="commentBoxAvatar" class="w-8 h-8 rounded-full bg-zinc-800 border border-white/10 flex items-center justify-center text-xs font-bold text-white shrink-0 mb-1.5 overflow-hidden"></div>
+          <div class="flex-1 bg-[#16181c] border border-white/[0.12] focus-within:border-white/30 rounded-3xl px-3.5 py-2 flex items-end gap-2 transition shadow-[0_8px_24px_rgba(0,0,0,0.85)]">
+            <textarea
+              id="detailCommentInput"
+              rows="1"
+              oninput="autoGrow(this); toggleCommentBtn()"
+              placeholder="Izoh yozish..."
+              class="w-full bg-transparent text-[15px] text-white placeholder-[#71767b] focus:outline-none resize-none max-h-28 leading-snug py-0.5"
+            ></textarea>
+            <button
+              id="detailCommentSubmit"
+              onclick="submitDetailComment()"
+              disabled
+              class="px-3.5 py-1.5 rounded-full bg-white text-black text-[13px] font-bold disabled:opacity-30 transition active:scale-95 shrink-0"
+            >
+              Yuborish
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- OYNA SHAKLIDAGI MUALLAQ "POST" TUGMASI -->
+  <button
+    id="floatingPostBtn"
+    onclick="openPostModal()"
+    aria-label="Post"
+    class="fixed right-4 z-30 w-[54px] h-[54px] rounded-[18px] bg-white text-black shadow-[0_8px_28px_rgba(255,255,255,0.22)] border border-white/40 hover:bg-zinc-200 active:scale-90 transition-all duration-200 flex items-center justify-center"
+    style="bottom: calc(env(safe-area-inset-bottom, 0px) + 138px);"
+  >
+    <svg class="w-6 h-6 stroke-[2.4]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+    </svg>
+  </button>
+
+  <!-- ZAMONAVIY MUALLAQ NAVIGATSIYA PANELI -->
+  <nav
+    id="floatingNav"
+    class="fixed left-4 right-4 z-40 mx-auto max-w-[310px] rounded-[26px] floating-nav px-2 transition-transform duration-300"
+    style="bottom: calc(env(safe-area-inset-bottom, 0px) + 64px);"
+  ></nav>
+
+  <!-- YANGI POST UCHUN PASTDAN OCHILUVCHI YARIM OYNA -->
+  <div id="postModal" onclick="closePostModal()" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-md flex items-end justify-center">
+    <div
+      id="postSheet"
+      onclick="event.stopPropagation()"
+      class="w-full max-w-lg h-[48dvh] min-h-[310px] max-h-[520px] half-sheet rounded-t-[32px] flex flex-col animate-sheet-up transition-transform duration-200"
+      style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);"
+    >
+      <div id="postSheetHandle" class="pt-3.5 pb-2 flex justify-center cursor-grab active:cursor-grabbing touch-none shrink-0">
+        <div class="w-11 h-1.5 rounded-full bg-white/25"></div>
+      </div>
+
+      <div class="px-5 h-11 flex items-center justify-between shrink-0">
+        <button onclick="closePostModal()" class="text-[14px] font-medium text-[#8e8e93] hover:text-white transition">
+          Bekor qilish
+        </button>
+        <button id="publishPostBtn" onclick="createPost()" disabled class="px-4 py-1.5 rounded-full bg-white text-black text-[13px] font-bold disabled:opacity-30 transition active:scale-95">
+          Post
+        </button>
+      </div>
+
+      <div class="px-5 pt-2 flex-1 flex flex-col">
+        <textarea
+          id="newPostText"
+          oninput="togglePublishBtn()"
+          placeholder="Nima yangiliklar?"
+          class="w-full flex-1 bg-transparent text-[16px] text-white placeholder-[#71767b] focus:outline-none resize-none leading-relaxed"
+        ></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- IZOHGA / JAVOBGA JAVOB MODALI -->
+  <div id="replyModal" class="fixed inset-0 z-50 hidden bg-black/90 backdrop-blur-md flex flex-col">
+    <div class="w-full h-full bg-black flex flex-col animate-slide-up pt-[70px]">
+      <div class="px-4 h-14 border-b border-[#2f3336]/70 flex items-center justify-between">
+        <button onclick="closeReplyModal()" class="text-[15px] text-white/80 hover:text-white">Bekor qilish</button>
+        <button id="submitReplyModalBtn" onclick="submitNestedReply()" disabled class="px-4 py-1.5 rounded-full bg-white text-black text-[14px] font-bold disabled:opacity-35 transition">Javob</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto flex-1">
+        <div class="flex gap-3">
+          <div class="flex flex-col items-center shrink-0">
+            <div id="replyTargetAvatar" class="w-10 h-10 rounded-full bg-zinc-800 border border-white/10 flex items-center justify-center text-xs font-bold text-white overflow-hidden"></div>
+            <div class="thread-connector"></div>
+          </div>
+          <div class="flex-1 pb-4 min-w-0">
+            <div class="flex items-center gap-1.5 text-[14px]">
+              <span id="replyTargetAuthor" class="font-bold text-white truncate inline-flex items-center gap-1"></span>
+              <span id="replyTargetHandle" class="text-[#71767b] truncate"></span>
+              <span class="text-[#71767b]">·</span>
+              <span id="replyTargetTime" class="text-[#71767b]"></span>
+            </div>
+            <p id="replyTargetText" class="text-[15px] text-[#e7e9ea] mt-1 leading-normal break-words"></p>
+            <p class="text-[13px] text-[#71767b] mt-2.5">
+              <span id="replyTargetMention" class="text-[#1d9bf0]"></span> ga javob
+            </p>
+          </div>
+        </div>
+
+        <div class="flex gap-3">
+          <div id="replyMyAvatar" class="w-10 h-10 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center text-xs font-bold text-white shrink-0 overflow-hidden"></div>
+          <div class="flex-1">
+            <div class="flex items-center gap-1.5 mb-1">
+              <span id="replyMyAuthor" class="text-[14px] font-bold text-white inline-flex items-center gap-1"></span>
+              <span id="replyMyHandle" class="text-[13px] text-[#71767b]"></span>
+            </div>
+            <textarea
+              id="replyModalInput"
+              rows="4"
+              oninput="toggleReplyModalBtn()"
+              placeholder="Javobingizni yozing..."
+              class="w-full bg-transparent text-[16px] text-white placeholder-[#71767b] focus:outline-none resize-none leading-relaxed"
+            ></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAHRIRLASH MODALI -->
+  <div id="editModal" class="fixed inset-0 z-50 hidden bg-black/90 backdrop-blur-md flex flex-col">
+    <div class="w-full h-full bg-black flex flex-col animate-slide-up pt-[70px]">
+      <div class="px-4 h-14 border-b border-[#2f3336]/70 flex items-center justify-between">
+        <button onclick="closeEditModal()" class="text-[15px] text-white/80 hover:text-white">Bekor qilish</button>
+        <span id="editModalTitle" class="text-[15px] font-bold text-white">Tahrirlash</span>
+        <button id="saveEditBtn" onclick="saveEditedItem()" class="px-4 py-1.5 rounded-full bg-white text-black text-[14px] font-bold disabled:opacity-35 transition">Saqlash</button>
+      </div>
+      <div class="p-4 flex gap-3 flex-1">
+        <div id="editModalAvatar" class="w-10 h-10 rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center text-sm font-bold text-white shrink-0 overflow-hidden"></div>
+        <div class="flex-1 flex flex-col">
+          <div class="flex items-center gap-1.5 mb-2">
+            <span id="editModalAuthor" class="text-[15px] font-bold text-white inline-flex items-center gap-1"></span>
+            <span id="editModalHandle" class="text-[13px] text-[#71767b]"></span>
+          </div>
+          <textarea
+            id="editModalInput"
+            oninput="toggleSaveEditBtn()"
+            class="w-full flex-1 bg-transparent text-[17px] text-white placeholder-[#71767b] focus:outline-none resize-none leading-relaxed"
+          ></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- "..." HARAKATLAR MENYUSI -->
+  <div id="actionSheet" onclick="closeActionSheet()" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-end justify-center">
+    <div onclick="event.stopPropagation()" class="w-full max-w-md bg-[#121215] border-t border-white/10 rounded-t-3xl p-4 pb-8 animate-slide-up">
+      <div class="w-10 h-1 bg-white/20 rounded-full mx-auto mb-4"></div>
+      <div class="space-y-2">
+        <button id="sheetEditBtn" onclick="triggerEditFromSheet()" class="w-full px-4 py-3.5 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] flex items-center gap-3 text-white font-semibold text-[15px] transition active:scale-[0.99]">
+          <svg class="w-5 h-5 text-white/80" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125" />
+          </svg>
+          <span>Tahrirlash</span>
+        </button>
+
+        <button onclick="openDeleteConfirmFromSheet()" class="w-full px-4 py-3.5 rounded-2xl bg-[#f4212e]/10 hover:bg-[#f4212e]/20 flex items-center gap-3 text-[#f4212e] font-semibold text-[15px] transition active:scale-[0.99]">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+          </svg>
+          <span>Oʻchirish</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- POST / IZOH O‘CHIRISHNI TASDIQLASH MODALI -->
+  <div id="deleteConfirmModal" onclick="closeDeleteConfirmModal()" class="fixed inset-0 z-[65] hidden bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="w-full max-w-sm bg-[#141415] border border-white/[0.14] rounded-[26px] p-5 animate-slide-up">
+      <div class="flex items-center gap-2.5 mb-2">
+        <div class="w-9 h-9 rounded-full bg-[#f4212e]/15 text-[#f4212e] flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+          </svg>
+        </div>
+        <h4 id="deleteConfirmTitle" class="text-[17px] font-bold text-white">Oʻchirishni tasdiqlang</h4>
+      </div>
+      <p id="deleteConfirmDesc" class="text-[14px] text-[#8e8e93] leading-relaxed mt-1"></p>
+      <div class="grid grid-cols-2 gap-2.5 mt-5">
+        <button
+          onclick="closeDeleteConfirmModal()"
+          class="py-3 rounded-2xl bg-white/[0.07] hover:bg-white/[0.12] text-[14px] font-semibold text-white transition"
+        >
+          Bekor qilish
+        </button>
+        <button
+          id="confirmDeleteProceedBtn"
+          onclick="executeConfirmedDelete()"
+          class="py-3 rounded-2xl bg-[#f4212e] hover:bg-[#dc1d29] text-white text-[14px] font-bold transition active:scale-95"
+        >
+          Ha, oʻchirish
+        </button>
+      </div>
+    </div>
+  </div>
+
+  
+  <!-- L.uz PROFESSIONAL ADMIN DASHBOARD -->
+  <div id="adminModal" class="fixed inset-0 z-50 hidden bg-black overflow-y-auto font-sf-display">
+    <div class="sticky top-0 z-30 glass-bar pt-[70px] border-b border-white/[0.07]">
+      <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <button onclick="closeAdminModal()" class="p-1.5 -ml-1.5 rounded-full hover:bg-white/10 text-white transition" aria-label="Yopish">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+            </svg>
+          </button>
+          <div class="flex items-center gap-2">
+            <h2 class="text-[18px] font-bold text-white tracking-tight">L.uz Admin</h2>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-semibold text-emerald-400">UTC+5</span>
+          </div>
+        </div>
+        <button onclick="refreshAdminAll()" class="p-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/80 hover:text-white transition active:scale-95" title="Yangilash">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="max-w-2xl mx-auto px-4 pt-5 pb-28 space-y-6">
+      <div id="adminErrorBanner" class="hidden ios-card !border-red-500/30 !bg-red-500/10 p-4">
+        <div class="flex items-start gap-3">
+          <svg class="w-5 h-5 text-red-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+          </svg>
+          <div class="flex-1 min-w-0">
+            <p id="adminErrorTitle" class="text-[14px] font-bold text-red-300">Server tekshiruvi xatosi</p>
+            <p id="adminErrorText" class="text-[13px] text-red-200/80 mt-0.5 leading-snug"></p>
+            <button onclick="refreshAdminAll()" class="mt-2.5 px-3.5 py-1.5 rounded-full bg-white text-black text-[12px] font-bold active:scale-95 transition">
+              Qayta urinish
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1. 10 TA ASOSIY STATISTIKA -->
+      <section id="adminStatsSection" class="space-y-4">
+        <div>
+          <div class="flex items-center justify-between mb-2.5 px-1">
+            <h3 class="text-[13px] font-semibold uppercase tracking-wider text-[#8e8e93]">Umumiy statistika</h3>
+            <span id="adminLastSyncText" class="text-[11px] text-[#71767b]"></span>
+          </div>
+          <div id="statsGridOverall" class="grid grid-cols-2 gap-3"></div>
+        </div>
+
+        <div>
+          <h3 class="text-[13px] font-semibold uppercase tracking-wider text-[#8e8e93] mb-2.5 px-1">Bugungi statistika (UTC+5)</h3>
+          <div id="statsGridToday" class="grid grid-cols-2 gap-3"></div>
+        </div>
+
+        <div>
+          <h3 class="text-[13px] font-semibold uppercase tracking-wider text-[#8e8e93] mb-2.5 px-1">Haftalik statistika (Dushanba 00:00 dan)</h3>
+          <div id="statsGridWeekly" class="grid grid-cols-2 gap-3"></div>
+        </div>
+      </section>
+
+      <!-- 2. FOYDALANUVCHILARNI QIDIRISH TIZIMI -->
+      <section id="adminUsersSection" class="space-y-3 pt-2">
+        <div class="flex items-center justify-between px-1">
+          <h3 class="text-[16px] font-bold text-white">Foydalanuvchilar</h3>
+          <span class="text-[12px] text-[#71767b]">Tasdiqlash boshqaruvi</span>
+        </div>
+
+        <div class="relative flex items-center bg-[#141415] border border-white/[0.1] focus-within:border-white/30 rounded-2xl px-3.5 h-12 transition">
+          <svg class="w-4 h-4 text-[#71767b] shrink-0 mr-2.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path stroke-linecap="round" d="m21 21-4.35-4.35"></path>
+          </svg>
+          <input
+            id="adminUserSearchInput"
+            type="text"
+            oninput="onAdminSearchInput(this.value)"
+            placeholder="Ism, @username, Telegram ID yoki ichki ID..."
+            class="w-full bg-transparent text-[14px] text-white placeholder-[#71767b] focus:outline-none"
+          />
+          <button
+            id="adminSearchClearBtn"
+            onclick="clearAdminSearch()"
+            class="hidden ml-2 p-1 rounded-full bg-white/10 hover:bg-white/20 text-white/80 transition"
+            aria-label="Tozalash"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div id="adminUsersList" class="space-y-2.5"></div>
+
+        <div id="adminLoadMoreWrap" class="hidden pt-1">
+          <button
+            id="adminLoadMoreBtn"
+            onclick="loadMoreAdminUsers()"
+            class="w-full py-3 rounded-2xl bg-[#141415] hover:bg-[#1c1c1e] border border-white/[0.08] text-[13px] font-semibold text-white transition active:scale-[0.99]"
+          >
+            Yana yuklash
+          </button>
+        </div>
+      </section>
+
+      <!-- 3. AUDIT TARIXI -->
+      <section id="adminAuditSection" class="space-y-2.5 pt-2">
+        <div class="flex items-center justify-between px-1">
+          <h3 class="text-[16px] font-bold text-white">Audit tarixi</h3>
+          <span class="text-[12px] text-[#71767b]">So‘nggi amallar</span>
+        </div>
+        <div id="adminAuditList" class="space-y-2"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- FOYDALANUVCHI BATAFSIL PROFILI (ADMIN DRAWER) -->
+  <div id="adminUserDetailModal" onclick="closeAdminUserDetail()" class="fixed inset-0 z-[60] hidden bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center">
+    <div onclick="event.stopPropagation()" class="w-full max-w-md bg-[#141415] border-t sm:border border-white/[0.12] rounded-t-[28px] sm:rounded-[28px] p-5 pb-8 animate-slide-up">
+      <div class="w-10 h-1 bg-white/20 rounded-full mx-auto mb-4 sm:hidden"></div>
+      <div id="adminUserDetailContent"></div>
+    </div>
+  </div>
+
+  <!-- TASDIQLASH BELGISINI BERISH / OLIB TASHLASH TASDIQ OYNASI -->
+  <div id="adminVerifyConfirmModal" onclick="closeVerifyConfirmModal()" class="fixed inset-0 z-[70] hidden bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="w-full max-w-sm bg-[#141415] border border-white/[0.14] rounded-[26px] p-5 animate-slide-up">
+      <div class="flex items-center gap-2.5 mb-2">
+        <div id="verifyConfirmIcon" class="w-9 h-9 rounded-full flex items-center justify-center"></div>
+        <h4 id="verifyConfirmTitle" class="text-[17px] font-bold text-white"></h4>
+      </div>
+      <p id="verifyConfirmDesc" class="text-[14px] text-[#8e8e93] leading-relaxed mt-1"></p>
+      <div class="grid grid-cols-2 gap-2.5 mt-5">
+        <button
+          id="verifyCancelBtn"
+          onclick="closeVerifyConfirmModal()"
+          class="py-3 rounded-2xl bg-white/[0.07] hover:bg-white/[0.12] text-[14px] font-semibold text-white transition"
+        >
+          Bekor qilish
+        </button>
+        <button
+          id="verifyProceedBtn"
+          onclick="executeVerifiedChange()"
+          class="py-3 rounded-2xl text-[14px] font-bold transition active:scale-95"
+        >
+          Tasdiqlash
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed top-[136px] left-1/2 -translate-x-1/2 z-[80] hidden px-4 py-2 rounded-full bg-white text-black text-[13px] font-semibold shadow-lg text-center max-w-[90vw]">
+    Havola nusxalandi
+  </div>
+
+  <!-- YAGONA FIREBASE CORE MODULI -->
+  <script type="module" src="firebase-core.js"></script>
+
+  
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      try {
+        tg.setHeaderColor('#000000');
+        tg.setBackgroundColor('#000000');
+      } catch (e) {}
+    }
+
+    function haptic(type = 'light') {
+      try { tg?.HapticFeedback?.impactOccurred(type); } catch (e) {}
+    }
+
+    // Xavfsiz Storage yordamchisi (firebase-core yuklanmasidan oldin ham xavfsiz ishlaydi)
+    const fallbackMem = new Map();
+    const store = {
+      getJSON(key, fallback) {
+        if (window.LentaBackend?.safeStorage) {
+          return window.LentaBackend.safeStorage.getJSON(key, fallback);
+        }
+        try {
+          const raw = window.localStorage.getItem(key);
+          return raw ? (JSON.parse(raw) ?? fallback) : fallback;
+        } catch (_) {
+          return fallbackMem.has(key) ? fallbackMem.get(key) : fallback;
+        }
+      },
+      setJSON(key, value) {
+        if (window.LentaBackend?.safeStorage) {
+          return window.LentaBackend.safeStorage.setJSON(key, value);
+        }
+        try {
+          window.localStorage.setItem(key, JSON.stringify(value));
+          return true;
+        } catch (_) {
+          fallbackMem.set(key, value);
+          return false;
+        }
+      }
+    };
+
+    function safeExtractInitials(name) {
+      if (window.LentaBackend?.extractInitials) {
+        return window.LentaBackend.extractInitials(name);
+      }
+      const clean = String(name || '').trim();
+      if (!clean) return 'U';
+      const words = clean.split(/\s+/).filter(Boolean);
+      const chars = [];
+      for (const w of words) {
+        const cp = Array.from(w);
+        const found = cp.find(ch => /[\p{L}\p{N}]/u.test(ch));
+        if (found) chars.push(found.toUpperCase());
+        else if (cp[0]) chars.push(cp[0]);
+        if (chars.length === 2) break;
+      }
+      return chars.join('') || 'U';
+    }
+
+    function formatCount(num) {
+      if (window.LentaBackend?.formatCount) {
+        return window.LentaBackend.formatCount(num);
+      }
+      const n = Math.max(0, Number(num || 0));
+      if (n >= 999950) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (n >= 999.95) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+      return String(Math.round(n));
+    }
+
+    function formatRelativeTime(createdAtMs) {
+      if (window.LentaBackend?.formatRelativeTime) {
+        return window.LentaBackend.formatRelativeTime(createdAtMs);
+      }
+      const ms = Number(createdAtMs || Date.now());
+      const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      if (diffSec < 45) return 'hozir';
+      const diffMin = Math.floor(diffSec / 60);
+      if (diffMin < 60) return `${diffMin} daq`;
+      const diffHour = Math.floor(diffMin / 60);
+      if (diffHour < 24) return `${diffHour} soat`;
+      const diffDay = Math.floor(diffHour / 24);
+      if (diffDay < 7) return `${diffDay} kun`;
+      const d = new Date(ms);
+      const months = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
+      return `${d.getDate()} ${months[d.getMonth()]}`;
+    }
+
+    function renderVerifiedBadge(isVerified, sizeClass = 'w-[15px] h-[15px]') {
+      if (!isVerified) return '';
+      return `
+        <svg class="${sizeClass} text-[#1d9bf0] shrink-0 inline-block" viewBox="0 0 24 24" fill="currentColor" aria-label="Tasdiqlangan">
+          <path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/>
+        </svg>
+      `;
+    }
+
+    function getCurrentUser() {
+      const u = tg?.initDataUnsafe?.user;
+      if (u && u.id) {
+        const name = [u.first_name, u.last_name].filter(Boolean).join(' ').trim() || 'Foydalanuvchi';
+        const userObj = {
+          id: String(u.id),
+          name,
+          firstName: u.first_name || name.split(' ')[0],
+          handle: u.username ? `@${u.username}` : `@id${u.id}`,
+          photoUrl: u.photo_url || '',
+          initials: safeExtractInitials(name),
+          verified: false
+        };
+        saveUserDirectory(userObj);
+        return userObj;
+      }
+      const fallback = {
+        id: 'tg_local_user',
+        name: 'Foydalanuvchi',
+        firstName: 'Profil',
+        handle: '@user',
+        photoUrl: '',
+        initials: 'U',
+        verified: false
+      };
+      saveUserDirectory(fallback);
+      return fallback;
+    }
+
+    function saveUserDirectory(user) {
+      const dir = store.getJSON('lenta_users_v1', {});
+      dir[user.id] = { ...(dir[user.id] || {}), ...user };
+      store.setJSON('lenta_users_v1', dir);
+    }
+
+    // Foydalanuvchining verified holatini har doim asosiy manbadan aniqlash
+    function resolveVerifiedStatus(authorId, fallbackVerified = false) {
+      const cached = window.LentaBackend?.getCachedUser(authorId);
+      if (cached && typeof cached.verified === 'boolean') return cached.verified;
+      const dir = store.getJSON('lenta_users_v1', {});
+      if (dir[authorId] && typeof dir[authorId].verified === 'boolean') return dir[authorId].verified;
+      return Boolean(fallbackVerified);
+    }
+
+    // Ilova holati: 'connecting' | 'firebase' | 'local' | 'error'
+    let appMode = 'connecting';
+    let isInitialFeedLoading = true;
+    let currentUser = getCurrentUser();
+    let isCurrentUserAdmin = false;
+
+    const FEED_PAGE_SIZE = 20;
+    let liveFirestorePosts = [];
+    let extraPaginatedPosts = [];
+    let feedLastDoc = null;
+    let feedHasMore = false;
+    let isLoadingMoreFeed = false;
+    let unsubFeedListener = null;
+
+    let activePostId = null;
+    let activeDetailPost = null;
+    let isLoadingDetailComments = false;
+    let detailCommentsLimit = 30;
+    let detailHasMoreComments = false;
+    let unsubDetailPostListener = null;
+    let unsubDetailCommentsListener = null;
+    let savedFeedScrollY = 0;
+
+    let activeReplyTarget = null;
+    let actionTarget = null;
+    let pendingDeleteTarget = null;
+    const inFlightReactions = new Set();
+    let isSubmittingPost = false;
+    let isSubmittingComment = false;
+    let isSubmittingReply = false;
+    let isSavingEdit = false;
+    let isDeletingItem = false;
+
+    function updateConnectionUI(mode, message = '') {
+      appMode = mode;
+      const badge = document.getElementById('connectionBadge');
+      const banner = document.getElementById('syncStatusBanner');
+      const textEl = document.getElementById('syncStatusText');
+
+      if (mode === 'firebase') {
+        badge.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-[11px] font-semibold text-emerald-400';
+        badge.textContent = 'Bulut';
+        badge.classList.remove('hidden');
+        banner.classList.add('hidden');
+      } else if (mode === 'local') {
+        badge.className = 'px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-[11px] font-semibold text-amber-300';
+        badge.textContent = 'Mahalliy';
+        badge.classList.remove('hidden');
+        textEl.textContent = message || 'Mahalliy rejim: ma’lumotlar faqat shu qurilmada saqlanmoqda.';
+        banner.classList.remove('hidden');
+      } else if (mode === 'error') {
+        badge.className = 'px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-400/30 text-[11px] font-semibold text-red-300';
+        badge.textContent = 'Oflayn';
+        badge.classList.remove('hidden');
+        textEl.textContent = message || 'Server bilan aloqa uzildi. Internetni tekshiring.';
+        banner.classList.remove('hidden');
+      }
+    }
+
+    function getLocalPosts() {
+      const list = store.getJSON('lenta_posts_v1', []);
+      return Array.isArray(list) ? list.map(p => ({
+        ...p,
+        createdAtMs: p.createdAtMs || Date.now(),
+        time: formatRelativeTime(p.createdAtMs || Date.now()),
+        authorVerified: resolveVerifiedStatus(p.authorId, p.authorVerified),
+        isLocalOnly: true
+      })) : [];
+    }
+
+    function saveLocalPosts(list) {
+      store.setJSON('lenta_posts_v1', list);
+    }
+
+    // Mahalliy va Firestore postlarini yo‘qotmasdan birlashtirish
+    function getMergedPosts() {
+      if (appMode !== 'firebase') {
+        return getLocalPosts();
+      }
+      const remoteAll = [...liveFirestorePosts, ...extraPaginatedPosts];
+      const seenIds = new Set(remoteAll.map(p => String(p.id)));
+      const seenTempIds = new Set(remoteAll.map(p => p.clientTempId).filter(Boolean));
+
+      const unsyncedLocal = getLocalPosts().filter(lp => {
+        if (seenIds.has(String(lp.id))) return false;
+        if (lp.clientTempId && seenTempIds.has(lp.clientTempId)) return false;
+        return Boolean(lp.isLocalOnly);
+      });
+
+      return [...unsyncedLocal, ...remoteAll].map(p => ({
+        ...p,
+        time: formatRelativeTime(p.createdAtMs),
+        authorVerified: resolveVerifiedStatus(p.authorId, p.authorVerified)
+      }));
+    }
+
+    
+    // Bildirishnomani faqat boshqa foydalanuvchi post/izohiga reaksiya bo‘lganda yuborish
+    function pushLocalNotificationForRecipient(recipientId, item) {
+      if (!recipientId || String(recipientId) === String(currentUser.id)) return;
+      const key = `lenta_notifications_user_${recipientId}`;
+      const list = store.getJSON(key, []);
+      list.unshift({ id: Date.now(), createdAtMs: Date.now(), ...item });
+      store.setJSON(key, list.slice(0, 50));
+    }
+
+    function renderAvatarHTML(user, sizeClass = 'w-10 h-10 text-xs') {
+      const initials = safeExtractInitials(user.name || user.initials);
+      if (user.photoUrl) {
+        return `<img src="${escapeHTML(user.photoUrl)}" alt="${escapeHTML(user.name)}" class="${sizeClass} rounded-full object-cover border border-white/15 shrink-0" />`;
+      }
+      return `<div class="${sizeClass} rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center font-bold text-white shrink-0">${escapeHTML(initials)}</div>`;
+    }
+
+    function renderMoreButton(item, type, postId, commentId = null) {
+      const isOwner = String(item.authorId) === String(currentUser.id);
+      if (!isOwner && !isCurrentUserAdmin) return '';
+
+      const pArg = JSON.stringify(String(postId));
+      const cArg = commentId ? JSON.stringify(String(commentId)) : 'null';
+      return `
+        <button
+          onclick='event.stopPropagation(); openActionSheet(${JSON.stringify(type)}, ${pArg}, ${cArg}, ${isOwner})'
+          aria-label="Boshqarish"
+          class="p-1.5 -mr-1.5 rounded-full text-[#71767b] hover:text-white hover:bg-white/10 transition shrink-0"
+        >
+          <svg class="w-[18px] h-[18px]" fill="currentColor" viewBox="0 0 24 24">
+            <circle cx="5" cy="12" r="1.75" />
+            <circle cx="12" cy="12" r="1.75" />
+            <circle cx="19" cy="12" r="1.75" />
+          </svg>
+        </button>
+      `;
+    }
+
+    function renderFloatingNav(active) {
+      const nav = document.getElementById('floatingNav');
+      const profileAvatar = currentUser.photoUrl
+        ? `<img src="${escapeHTML(currentUser.photoUrl)}" alt="Profil" class="w-7 h-7 rounded-full object-cover ring-2 ${active === 'profile' ? 'ring-white' : 'ring-white/25'}" />`
+        : `<span class="w-7 h-7 rounded-full bg-white/15 text-[11px] font-bold flex items-center justify-center ring-2 ${active === 'profile' ? 'ring-white' : 'ring-white/20'}">${escapeHTML(safeExtractInitials(currentUser.name))}</span>`;
+
+      nav.innerHTML = `
+        <div class="h-[60px] grid grid-cols-4 items-center gap-1">
+          <a href="index.html" aria-label="Asosiy" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'home' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
+            <svg class="w-[21px] h-[21px]" fill="${active === 'home' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
+            </svg>
+          </a>
+          <a href="qidiruv.html" aria-label="Qidiruv" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'search' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
+            <svg class="w-[21px] h-[21px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path stroke-linecap="round" d="m21 21-4.35-4.35"></path>
+            </svg>
+          </a>
+          <a href="notification.html" aria-label="Bildirishnomalar" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'notifications' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
+            <svg class="w-[21px] h-[21px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+            </svg>
+          </a>
+          <a href="profil.html" aria-label="Profil" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'profile' ? 'bg-white/[0.15]' : 'hover:bg-white/[0.06]'} transition active:scale-90">
+            ${profileAvatar}
+          </a>
+        </div>
+      `;
+    }
+
+    function goToProfile(authorId) {
+      haptic('light');
+      window.location.href = `profil.html?uid=${encodeURIComponent(authorId)}`;
+    }
+
+    function countTreeNodes(nodes) {
+      if (!Array.isArray(nodes)) return 0;
+      return nodes.reduce((sum, n) => sum + 1 + countTreeNodes(n.replies), 0);
+    }
+
+    function findCommentInTree(nodes, targetId) {
+      if (!Array.isArray(nodes)) return null;
+      for (const node of nodes) {
+        if (String(node.id) === String(targetId)) return node;
+        const found = findCommentInTree(node.replies, targetId);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    function renderActionRow(item, type, postId, commentId = null) {
+      const pArg = JSON.stringify(String(postId));
+      const cArg = commentId ? JSON.stringify(String(commentId)) : 'null';
+      const tArg = JSON.stringify(type);
+
+      const replyCount = type === 'post'
+        ? (Array.isArray(item.comments) && item.comments.length > 0
+            ? countTreeNodes(item.comments)
+            : Math.max(0, Number(item.commentsCount || 0)))
+        : countTreeNodes(item.replies);
+
+      const replyAction = type === 'post'
+        ? `event.stopPropagation(); openDetailView(${pArg})`
+        : `event.stopPropagation(); openReplyModal(${pArg}, ${cArg})`;
+
+      // Ko‘rishlar soni faqat haqiqiy ko‘rsatkich mavjud bo‘lgan postlarda ko‘rsatiladi
+      const viewsHTML = type === 'post'
+        ? `
+          <div class="flex items-center gap-1.5">
+            <div class="p-1.5">
+              <svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" />
+              </svg>
+            </div>
+            <span class="text-[12px]">${formatCount(item.views || 0)}</span>
+          </div>
+        `
+        : '';
+
+      return `
+        <div class="flex items-center justify-between mt-3 text-[#71767b] max-w-md">
+          <button onclick='${replyAction}' class="group flex items-center gap-1.5 hover:text-[#1d9bf0] transition">
+            <div class="p-1.5 -ml-1.5 rounded-full group-hover:bg-[#1d9bf0]/10">
+              <svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.444 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 0 1-.923 1.785A5.969 5.969 0 0 0 6 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337Z" />
+              </svg>
+            </div>
+            <span class="text-[12px]">${replyCount > 0 ? formatCount(replyCount) : ''}</span>
+          </button>
+
+          ${viewsHTML}
+
+          <button onclick='event.stopPropagation(); toggleSave(${tArg}, ${pArg}, ${cArg})' class="group flex items-center gap-1 ${item.saved ? 'text-white' : 'hover:text-white'} transition">
+            <div class="p-1.5 rounded-full group-hover:bg-white/10">
+              <svg class="w-[17px] h-[17px]" fill="${item.saved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0Z" />
+              </svg>
+            </div>
+          </button>
+
+          <button onclick='event.stopPropagation(); toggleLike(${tArg}, ${pArg}, ${cArg})' class="group flex items-center gap-1 ${item.liked ? 'text-[#f91880]' : 'hover:text-[#f91880]'} transition">
+            <div class="p-1.5 rounded-full group-hover:bg-[#f91880]/10">
+              <svg class="w-[17px] h-[17px]" fill="${item.liked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
+              </svg>
+            </div>
+            <span class="text-[12px]">${item.likes > 0 ? formatCount(item.likes) : ''}</span>
+          </button>
+
+          <button onclick='event.stopPropagation(); shareItem(${pArg})' class="group flex items-center hover:text-[#1d9bf0] transition">
+            <div class="p-1.5 -mr-1.5 rounded-full group-hover:bg-[#1d9bf0]/10">
+              <svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+              </svg>
+            </div>
+          </button>
+        </div>
+      `;
+    }
+
+    function renderFeedSkeletons() {
+      return Array.from({ length: 4 }).map(() => `
+        <div class="px-4 py-4 flex gap-3">
+          <div class="w-10 h-10 rounded-full skeleton shrink-0"></div>
+          <div class="flex-1 space-y-2.5">
+            <div class="flex items-center gap-2">
+              <div class="w-28 h-3.5 rounded skeleton"></div>
+              <div class="w-16 h-3 rounded skeleton"></div>
+            </div>
+            <div class="w-full h-3.5 rounded skeleton"></div>
+            <div class="w-4/5 h-3.5 rounded skeleton"></div>
+            <div class="flex justify-between max-w-md pt-2">
+              <div class="w-8 h-3 rounded skeleton"></div>
+              <div class="w-8 h-3 rounded skeleton"></div>
+              <div class="w-8 h-3 rounded skeleton"></div>
+              <div class="w-8 h-3 rounded skeleton"></div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderFeed() {
+      const container = document.getElementById('feedContainer');
+      const loadMoreWrap = document.getElementById('feedLoadMoreWrap');
+
+      if (isInitialFeedLoading) {
+        container.innerHTML = renderFeedSkeletons();
+        loadMoreWrap.classList.add('hidden');
+        return;
+      }
+
+      const posts = getMergedPosts();
+
+      if (!posts.length) {
+        container.innerHTML = `
+          <div class="py-24 px-6 text-center">
+            <p class="text-[16px] font-semibold text-white">Hozircha postlar yoʻq</p>
+            <p class="text-[13px] text-[#71767b] mt-1">Yangi post yozish uchun pastki oʻng burchakdagi <strong>+</strong> tugmasini bosing</p>
+          </div>
+        `;
+        loadMoreWrap.classList.add('hidden');
+        return;
+      }
+
+      container.innerHTML = posts.map(post => {
+        const authorObj = { name: post.author, photoUrl: post.photoUrl, initials: post.initials };
+        const pArg = JSON.stringify(String(post.id));
+        const isVerified = resolveVerifiedStatus(post.authorId, post.authorVerified);
+
+        return `
+          <article onclick='openDetailView(${pArg})' class="px-4 py-4 hover:bg-white/[0.02] transition cursor-pointer">
+            <div class="flex gap-3">
+              <div onclick="event.stopPropagation(); goToProfile('${escapeHTML(post.authorId)}')" class="cursor-pointer shrink-0">
+                ${renderAvatarHTML(authorObj, 'w-10 h-10 text-xs')}
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <div onclick="event.stopPropagation(); goToProfile('${escapeHTML(post.authorId)}')" class="inline-flex items-center gap-1 text-[14px] min-w-0 cursor-pointer">
+                    <span class="font-bold text-white truncate hover:underline">${escapeHTML(post.author)}</span>
+                    ${renderVerifiedBadge(isVerified)}
+                    <span class="text-[#71767b] truncate">${escapeHTML(post.handle)}</span>
+                    <span class="text-[#71767b]">·</span>
+                    <span class="text-[#71767b] shrink-0 live-time" data-timestamp="${post.createdAtMs}">${escapeHTML(formatRelativeTime(post.createdAtMs))}</span>
+                    ${post.isLocalOnly ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[10px] font-semibold shrink-0">mahalliy</span>` : ''}
+                  </div>
+                  ${renderMoreButton(post, 'post', post.id)}
+                </div>
+                <p class="text-[15px] text-[#e7e9ea] mt-1 leading-normal whitespace-pre-line break-words">${escapeHTML(post.text)}</p>
+                ${renderActionRow(post, 'post', post.id)}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      if (appMode === 'firebase' && feedHasMore) {
+        loadMoreWrap.classList.remove('hidden');
+      } else {
+        loadMoreWrap.classList.add('hidden');
+      }
+    }
+
+    async function loadMoreFeedPosts() {
+      if (isLoadingMoreFeed || !feedHasMore || !window.LentaBackend?.isReady()) return;
+      const btn = document.getElementById('feedLoadMoreBtn');
+      isLoadingMoreFeed = true;
+      btn.disabled = true;
+      btn.textContent = 'Yuklanmoqda...';
+
+      try {
+        const res = await window.LentaBackend.fetchMorePosts(currentUser.id, feedLastDoc, FEED_PAGE_SIZE);
+        const existingIds = new Set([...liveFirestorePosts, ...extraPaginatedPosts].map(p => String(p.id)));
+        const fresh = res.posts.filter(p => !existingIds.has(String(p.id)));
+        extraPaginatedPosts = [...extraPaginatedPosts, ...fresh];
+        feedLastDoc = res.lastDoc;
+        feedHasMore = res.hasMore;
+        renderFeed();
+      } catch (err) {
+        showToast('Qo‘shimcha postlarni yuklashda xatolik');
+      } finally {
+        isLoadingMoreFeed = false;
+        btn.disabled = false;
+        btn.textContent = 'Yana yuklash';
+      }
+    }
+
+    
+    // =========================================================================
+    // DETAIL VIEW VA CHUQUR DARAXTSIMON IZOHLAR
+    // =========================================================================
+    function cleanupDetailListeners() {
+      if (typeof unsubDetailPostListener === 'function') {
+        unsubDetailPostListener();
+        unsubDetailPostListener = null;
+      }
+      if (typeof unsubDetailCommentsListener === 'function') {
+        unsubDetailCommentsListener();
+        unsubDetailCommentsListener = null;
+      }
+    }
+
+    async function openDetailView(postId) {
+      const pid = String(postId);
+      if (!activePostId) {
+        savedFeedScrollY = window.scrollY;
+      }
+
+      activePostId = pid;
+      detailCommentsLimit = 30;
+      detailHasMoreComments = false;
+      cleanupDetailListeners();
+
+      const mainEl = document.getElementById('mainContainer');
+      mainEl.classList.remove('safe-pb');
+      mainEl.classList.add('detail-pb');
+
+      document.getElementById('mainHeader').classList.add('hidden');
+      document.getElementById('view-home').classList.add('hidden');
+      document.getElementById('view-detail').classList.remove('hidden');
+      document.getElementById('floatingPostBtn').classList.add('hidden');
+      document.getElementById('floatingNav').classList.add('hidden');
+
+      if (tg?.BackButton) {
+        tg.BackButton.show();
+        tg.BackButton.onClick(closeDetailView);
+      }
+
+      window.scrollTo({ top: 0, behavior: 'auto' });
+
+      const existingPost = getMergedPosts().find(p => String(p.id) === pid);
+      if (existingPost) {
+        activeDetailPost = { ...existingPost };
+        isLoadingDetailComments = appMode === 'firebase' && !existingPost.isLocalOnly;
+        renderDetailContent(activeDetailPost);
+      } else {
+        activeDetailPost = null;
+        isLoadingDetailComments = true;
+        document.getElementById('detailPostContent').innerHTML = renderFeedSkeletons().slice(0, 1);
+        document.getElementById('detailCommentsList').innerHTML = '';
+      }
+
+      if (window.LentaBackend?.isReady() && (!existingPost || !existingPost.isLocalOnly)) {
+        try {
+          if (!existingPost) {
+            const fetched = await window.LentaBackend.fetchPostById(pid, currentUser.id);
+            if (!fetched) {
+              showToast('Post topilmadi yoki o‘chirilgan');
+              closeDetailView();
+              return;
+            }
+            activeDetailPost = fetched;
+            renderDetailContent(activeDetailPost);
+          }
+
+          window.LentaBackend.recordUniqueView(pid, currentUser.id).catch(err => {
+            console.warn('[View record error]:', err);
+          });
+
+          // Post o‘zgarishlari va o‘chirilishini realtime kuzatish
+          unsubDetailPostListener = window.LentaBackend.subscribeSinglePost(
+            pid,
+            currentUser.id,
+            (updatedPost) => {
+              if (String(activePostId) !== pid) return;
+              const prevComments = activeDetailPost?.comments || [];
+              activeDetailPost = { ...updatedPost, comments: prevComments };
+              renderDetailContent(activeDetailPost);
+            },
+            () => {
+              if (String(activePostId) !== pid) return;
+              showToast('Bu post muallif yoki admin tomonidan o‘chirildi');
+              closeDetailView();
+            },
+            (err) => {
+              showToast(`Postni kuzatishda xato: ${err.message || 'ruxsat rad etildi'}`);
+            }
+          );
+
+          // Izohlar daraxtini realtime kuzatish
+          startDetailCommentsSubscription(pid);
+        } catch (err) {
+          isLoadingDetailComments = false;
+          showToast('Post ma’lumotlarini yuklashda xatolik');
+        }
+      } else if (existingPost) {
+        // Mahalliy rejim ko‘rishlar hisoblagichi
+        const viewedKey = `lenta_viewed_${pid}_${currentUser.id}`;
+        if (!store.getJSON(viewedKey, false)) {
+          store.setJSON(viewedKey, true);
+          const localList = getLocalPosts();
+          const idx = localList.findIndex(p => String(p.id) === pid);
+          if (idx !== -1) {
+            localList[idx].views = (localList[idx].views || 0) + 1;
+            saveLocalPosts(localList);
+            activeDetailPost = { ...localList[idx] };
+          }
+        }
+        isLoadingDetailComments = false;
+        renderDetailContent(activeDetailPost);
+      }
+    }
+
+    function startDetailCommentsSubscription(postId) {
+      if (typeof unsubDetailCommentsListener === 'function') {
+        unsubDetailCommentsListener();
+      }
+      isLoadingDetailComments = true;
+      if (activeDetailPost) renderDetailContent(activeDetailPost);
+
+      unsubDetailCommentsListener = window.LentaBackend.subscribePostComments(
+        postId,
+        currentUser.id,
+        detailCommentsLimit,
+        ({ commentsTree, hasMoreComments }) => {
+          if (String(activePostId) !== String(postId) || !activeDetailPost) return;
+          isLoadingDetailComments = false;
+          detailHasMoreComments = hasMoreComments;
+          activeDetailPost.comments = commentsTree;
+          renderDetailContent(activeDetailPost);
+        },
+        (err) => {
+          isLoadingDetailComments = false;
+          if (activeDetailPost) renderDetailContent(activeDetailPost);
+          showToast(`Izohlarni yuklashda xato: ${err.message || 'tarmoq xatosi'}`);
+        }
+      );
+    }
+
+    function loadMoreDetailComments() {
+      if (!activePostId || !window.LentaBackend?.isReady()) return;
+      detailCommentsLimit += 30;
+      startDetailCommentsSubscription(activePostId);
+    }
+
+    function closeDetailView() {
+      cleanupDetailListeners();
+      activePostId = null;
+      activeDetailPost = null;
+      isLoadingDetailComments = false;
+
+      const mainEl = document.getElementById('mainContainer');
+      mainEl.classList.remove('detail-pb');
+      mainEl.classList.add('safe-pb');
+
+      document.getElementById('view-detail').classList.add('hidden');
+      document.getElementById('detailCommentsLoadMoreWrap').classList.add('hidden');
+      document.getElementById('mainHeader').classList.remove('hidden');
+      document.getElementById('view-home').classList.remove('hidden');
+      document.getElementById('floatingPostBtn').classList.remove('hidden');
+      document.getElementById('floatingNav').classList.remove('hidden');
+      document.getElementById('floatingNav').classList.remove('translate-y-44');
+
+      if (tg?.BackButton) {
+        tg.BackButton.offClick(closeDetailView);
+        tg.BackButton.hide();
+      }
+      renderFeed();
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: savedFeedScrollY, behavior: 'auto' });
+      });
+    }
+
+    
+    // Rekursiv izohlar va javoblar daraxtini chizish (cheksiz chuqurlik)
+    function renderCommentNodeHTML(node, postId, depth = 0) {
+      const userObj = { name: node.author, photoUrl: node.photoUrl, initials: node.initials };
+      const isVerified = resolveVerifiedStatus(node.authorId, node.authorVerified);
+      const hasReplies = Array.isArray(node.replies) && node.replies.length > 0;
+      const avatarSize = depth === 0 ? 'w-9 h-9 text-xs' : 'w-8 h-8 text-[11px]';
+      const indentClass = depth > 0 ? 'pl-3 border-l border-[#2f3336]/80 ml-3.5 mt-2' : 'px-4 pt-3.5 pb-2';
+
+      return `
+        <div class="${indentClass}">
+          <div class="flex gap-2.5">
+            <div class="flex flex-col items-center shrink-0">
+              <div onclick="goToProfile('${escapeHTML(node.authorId)}')" class="cursor-pointer">
+                ${renderAvatarHTML(userObj, avatarSize)}
+              </div>
+              ${hasReplies ? `<div class="thread-connector"></div>` : ''}
+            </div>
+            <div class="flex-1 min-w-0 pb-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <div onclick="goToProfile('${escapeHTML(node.authorId)}')" class="inline-flex items-center gap-1 text-[14px] min-w-0 cursor-pointer">
+                  <span class="font-bold text-white truncate hover:underline">${escapeHTML(node.author)}</span>
+                  ${renderVerifiedBadge(isVerified)}
+                  <span class="text-[#71767b] truncate">${escapeHTML(node.handle)}</span>
+                  <span class="text-[#71767b]">·</span>
+                  <span class="text-[#71767b] shrink-0 live-time" data-timestamp="${node.createdAtMs}">${escapeHTML(formatRelativeTime(node.createdAtMs))}</span>
+                </div>
+                ${renderMoreButton(node, 'comment', postId, node.id)}
+              </div>
+
+              ${node.replyToHandle ? `
+                <div class="text-[12px] text-[#71767b] mt-0.5">
+                  <span class="text-[#1d9bf0]">${escapeHTML(node.replyToHandle)}</span> ga javob
+                </div>
+              ` : ''}
+
+              <p class="text-[15px] text-[#e7e9ea] mt-1 leading-normal whitespace-pre-line break-words">${escapeHTML(node.text)}</p>
+              ${renderActionRow(node, 'comment', postId, node.id)}
+            </div>
+          </div>
+
+          ${hasReplies ? node.replies.map(child => renderCommentNodeHTML(child, postId, depth + 1)).join('') : ''}
+        </div>
+      `;
+    }
+
+    function renderDetailContent(post) {
+      if (!post) return;
+      const authorObj = { name: post.author, photoUrl: post.photoUrl, initials: post.initials };
+      const isVerified = resolveVerifiedStatus(post.authorId, post.authorVerified);
+
+      document.getElementById('detailPostContent').innerHTML = `
+        <div class="px-4 pt-3 pb-4 border-b border-white/[0.06]">
+          <div class="flex items-center justify-between gap-3">
+            <div onclick="goToProfile('${escapeHTML(post.authorId)}')" class="inline-flex items-center gap-3 min-w-0 cursor-pointer">
+              ${renderAvatarHTML(authorObj, 'w-11 h-11 text-sm')}
+              <div class="min-w-0">
+                <div class="text-[16px] font-bold text-white truncate hover:underline inline-flex items-center gap-1">
+                  <span>${escapeHTML(post.author)}</span>
+                  ${renderVerifiedBadge(isVerified, 'w-[16px] h-[16px]')}
+                </div>
+                <div class="text-[13px] text-[#71767b] truncate">
+                  ${escapeHTML(post.handle)} · <span class="live-time" data-timestamp="${post.createdAtMs}">${escapeHTML(formatRelativeTime(post.createdAtMs))}</span>
+                </div>
+              </div>
+            </div>
+            ${renderMoreButton(post, 'post', post.id)}
+          </div>
+          <p class="text-[17px] text-white mt-3.5 leading-relaxed whitespace-pre-line break-words">${escapeHTML(post.text)}</p>
+          <div class="mt-3 pt-1">
+            ${renderActionRow(post, 'post', post.id)}
+          </div>
+        </div>
+      `;
+
+      const commentsEl = document.getElementById('detailCommentsList');
+      const loadMoreWrap = document.getElementById('detailCommentsLoadMoreWrap');
+
+      if (isLoadingDetailComments) {
+        commentsEl.innerHTML = `
+          <div class="px-4 py-4 space-y-4">
+            <div class="flex gap-3">
+              <div class="w-9 h-9 rounded-full skeleton shrink-0"></div>
+              <div class="flex-1 space-y-2">
+                <div class="w-32 h-3.5 rounded skeleton"></div>
+                <div class="w-3/4 h-3.5 rounded skeleton"></div>
+              </div>
+            </div>
+            <div class="flex gap-3">
+              <div class="w-9 h-9 rounded-full skeleton shrink-0"></div>
+              <div class="flex-1 space-y-2">
+                <div class="w-28 h-3.5 rounded skeleton"></div>
+                <div class="w-2/3 h-3.5 rounded skeleton"></div>
+              </div>
+            </div>
+          </div>
+        `;
+        loadMoreWrap.classList.add('hidden');
+        return;
+      }
+
+      const comments = Array.isArray(post.comments) ? post.comments : [];
+      if (!comments.length) {
+        commentsEl.innerHTML = `<div class="py-12 text-center text-[14px] text-[#71767b]">Hozircha izohlar yoʻq</div>`;
+        loadMoreWrap.classList.add('hidden');
+        return;
+      }
+
+      commentsEl.innerHTML = comments.map(comment => renderCommentNodeHTML(comment, post.id, 0)).join('');
+      if (detailHasMoreComments && appMode === 'firebase') {
+        loadMoreWrap.classList.remove('hidden');
+      } else {
+        loadMoreWrap.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // HARAKATLAR MENYUSI, TAHRIRLASH VA TASDIQLANGAN O‘CHIRISH
+    // =========================================================================
+    function openActionSheet(type, postId, commentId = null, isOwner = false) {
+      haptic('light');
+      actionTarget = { type, postId: String(postId), commentId: commentId ? String(commentId) : null, isOwner };
+      const editBtn = document.getElementById('sheetEditBtn');
+      if (isOwner) editBtn.classList.remove('hidden');
+      else editBtn.classList.add('hidden');
+      document.getElementById('actionSheet').classList.remove('hidden');
+    }
+
+    function closeActionSheet() {
+      document.getElementById('actionSheet').classList.add('hidden');
+    }
+
+    function triggerEditFromSheet() {
+      if (!actionTarget || !actionTarget.isOwner) return;
+      const { type, postId, commentId } = actionTarget;
+      closeActionSheet();
+
+      const post = (activeDetailPost && String(activeDetailPost.id) === String(postId))
+        ? activeDetailPost
+        : getMergedPosts().find(p => String(p.id) === String(postId));
+      if (!post) return;
+
+      let targetItem = post;
+      let label = 'Postni tahrirlash';
+      if (type === 'comment') {
+        targetItem = findCommentInTree(post.comments, commentId);
+        label = 'Izohni tahrirlash';
+      }
+      if (!targetItem) return;
+
+      const isVerified = resolveVerifiedStatus(targetItem.authorId, targetItem.authorVerified);
+      document.getElementById('editModalTitle').textContent = label;
+      document.getElementById('editModalAvatar').innerHTML = renderAvatarHTML(
+        { name: targetItem.author, photoUrl: targetItem.photoUrl, initials: targetItem.initials },
+        'w-10 h-10 text-sm'
+      );
+      document.getElementById('editModalAuthor').innerHTML = `<span>${escapeHTML(targetItem.author)}</span>${renderVerifiedBadge(isVerified)}`;
+      document.getElementById('editModalHandle').textContent = targetItem.handle;
+
+      const input = document.getElementById('editModalInput');
+      input.value = targetItem.text;
+      toggleSaveEditBtn();
+      document.getElementById('editModal').classList.remove('hidden');
+      setTimeout(() => input.focus(), 80);
+    }
+
+    function closeEditModal() {
+      actionTarget = null;
+      document.getElementById('editModal').classList.add('hidden');
+    }
+
+    async function saveEditedItem() {
+      if (!actionTarget || isSavingEdit) return;
+      const newText = document.getElementById('editModalInput').value.trim();
+      if (!newText) return;
+
+      const { type, postId, commentId } = actionTarget;
+      const saveBtn = document.getElementById('saveEditBtn');
+      isSavingEdit = true;
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saqlanmoqda...';
+
+      try {
+        const localPosts = getLocalPosts();
+        const isLocalPost = localPosts.some(p => String(p.id) === String(postId) && p.isLocalOnly);
+
+        if (appMode === 'firebase' && !isLocalPost) {
+          const colName = type === 'post' ? 'posts' : 'comments';
+          const docId = type === 'post' ? postId : commentId;
+          await window.LentaBackend.updateText(colName, docId, newText);
+        } else {
+          const post = localPosts.find(p => String(p.id) === String(postId));
+          if (post) {
+            if (type === 'post') post.text = newText;
+            else {
+              const target = findCommentInTree(post.comments, commentId);
+              if (target) target.text = newText;
+            }
+            saveLocalPosts(localPosts);
+            if (activeDetailPost && String(activeDetailPost.id) === String(postId)) {
+              activeDetailPost = { ...post };
+              renderDetailContent(activeDetailPost);
+            } else {
+              renderFeed();
+            }
+          }
+        }
+
+        haptic('medium');
+        showToast('O‘zgarishlar saqlandi');
+        closeEditModal();
+      } catch (err) {
+        showToast(`Saqlashda xatolik: ${err.message || 'qayta urinib ko‘ring'}`);
+      } finally {
+        isSavingEdit = false;
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Saqlash';
+      }
+    }
+
+    function openDeleteConfirmFromSheet() {
+      if (!actionTarget) return;
+      pendingDeleteTarget = { ...actionTarget };
+      closeActionSheet();
+      actionTarget = null;
+
+      const titleEl = document.getElementById('deleteConfirmTitle');
+      const descEl = document.getElementById('deleteConfirmDesc');
+
+      if (pendingDeleteTarget.type === 'post') {
+        titleEl.textContent = 'Post oʻchirilsinmi?';
+        descEl.textContent = 'Ushbu post va unga yozilgan barcha izohlar butunlay oʻchiriladi. Bu amalni ortga qaytarib boʻlmaydi.';
+      } else {
+        titleEl.textContent = 'Izoh oʻchirilsinmi?';
+        descEl.textContent = 'Ushbu izoh va unga yozilgan barcha javoblar oʻchiriladi. Davom etasizmi?';
+      }
+
+      document.getElementById('deleteConfirmModal').classList.remove('hidden');
+    }
+
+    function closeDeleteConfirmModal() {
+      if (isDeletingItem) return;
+      pendingDeleteTarget = null;
+      document.getElementById('deleteConfirmModal').classList.add('hidden');
+    }
+
+    function removeCommentFromTreeLocal(nodes, targetId) {
+      if (!Array.isArray(nodes)) return 0;
+      let removedCount = 0;
+      for (let i = nodes.length - 1; i >= 0; i--) {
+        if (String(nodes[i].id) === String(targetId)) {
+          removedCount += 1 + countTreeNodes(nodes[i].replies);
+          nodes.splice(i, 1);
+        } else {
+          removedCount += removeCommentFromTreeLocal(nodes[i].replies, targetId);
+        }
+      }
+      return removedCount;
+    }
+
+    async function executeConfirmedDelete() {
+      if (!pendingDeleteTarget || isDeletingItem) return;
+      const { type, postId, commentId } = pendingDeleteTarget;
+      const proceedBtn = document.getElementById('confirmDeleteProceedBtn');
+      isDeletingItem = true;
+      proceedBtn.disabled = true;
+      proceedBtn.textContent = 'Oʻchirilmoqda...';
+
+      try {
+        const localPosts = getLocalPosts();
+        const isLocalPost = localPosts.some(p => String(p.id) === String(postId) && p.isLocalOnly);
+        const targetPost = (activeDetailPost && String(activeDetailPost.id) === String(postId))
+          ? activeDetailPost
+          : getMergedPosts().find(p => String(p.id) === String(postId));
+
+        if (type === 'post') {
+          if (appMode === 'firebase' && !isLocalPost) {
+            await window.LentaBackend.deletePostCascade(postId, targetPost?.authorId);
+            extraPaginatedPosts = extraPaginatedPosts.filter(p => String(p.id) !== String(postId));
+          } else {
+            saveLocalPosts(localPosts.filter(p => String(p.id) !== String(postId)));
+          }
+
+          haptic('medium');
+          pendingDeleteTarget = null;
+          document.getElementById('deleteConfirmModal').classList.add('hidden');
+          showToast('Post oʻchirildi');
+
+          if (String(activePostId) === String(postId)) closeDetailView();
+          else renderFeed();
+          return;
+        }
+
+        if (appMode === 'firebase' && !isLocalPost) {
+          await window.LentaBackend.deleteCommentCascade(postId, commentId);
+        } else {
+          const post = localPosts.find(p => String(p.id) === String(postId));
+          if (post) {
+            const removed = removeCommentFromTreeLocal(post.comments, commentId);
+            post.commentsCount = Math.max(0, (post.commentsCount || 0) - removed);
+            saveLocalPosts(localPosts);
+            if (activeDetailPost && String(activeDetailPost.id) === String(postId)) {
+              activeDetailPost = { ...post };
+              renderDetailContent(activeDetailPost);
+            } else {
+              renderFeed();
+            }
+          }
+        }
+
+        haptic('medium');
+        pendingDeleteTarget = null;
+        document.getElementById('deleteConfirmModal').classList.add('hidden');
+        showToast('Izoh oʻchirildi');
+      } catch (err) {
+        showToast(`Oʻchirishda xatolik: ${err.message || 'qayta urinib ko‘ring'}`);
+      } finally {
+        isDeletingItem = false;
+        proceedBtn.disabled = false;
+        proceedBtn.textContent = 'Ha, oʻchirish';
+      }
+    }
+
+    
+    // =========================================================================
+    // IZOH VA CHUQUR JAVOB YOZISH
+    // =========================================================================
+    async function submitDetailComment() {
+      if (isSubmittingComment || !activePostId) return;
+      const input = document.getElementById('detailCommentInput');
+      const submitBtn = document.getElementById('detailCommentSubmit');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const post = activeDetailPost || getMergedPosts().find(p => String(p.id) === String(activePostId));
+      if (!post) return;
+
+      isSubmittingComment = true;
+      submitBtn.disabled = true;
+      const prevLabel = submitBtn.textContent;
+      submitBtn.textContent = '...';
+
+      try {
+        if (appMode === 'firebase' && !post.isLocalOnly) {
+          await window.LentaBackend.createComment(post.id, currentUser, text, null, post.authorId);
+        } else {
+          const localPosts = getLocalPosts();
+          const target = localPosts.find(p => String(p.id) === String(post.id));
+          if (!target) throw new Error('Mahalliy post topilmadi');
+          const nowMs = Date.now();
+          target.comments.push({
+            id: `c_${nowMs}`,
+            postId: String(post.id),
+            parentCommentId: null,
+            authorId: currentUser.id,
+            author: currentUser.name,
+            handle: currentUser.handle,
+            photoUrl: currentUser.photoUrl,
+            initials: safeExtractInitials(currentUser.name),
+            authorVerified: currentUser.verified,
+            createdAtMs: nowMs,
+            time: 'hozir',
+            text,
+            likes: 0,
+            liked: false,
+            saved: false,
+            replies: []
+          });
+          target.commentsCount = (target.commentsCount || 0) + 1;
+          saveLocalPosts(localPosts);
+          pushLocalNotificationForRecipient(post.authorId, {
+            type: 'reply',
+            actorId: currentUser.id,
+            actorName: currentUser.name,
+            actorPhoto: currentUser.photoUrl,
+            actorInitials: safeExtractInitials(currentUser.name),
+            postId: post.id,
+            previewText: text
+          });
+          activeDetailPost = { ...target };
+          renderDetailContent(activeDetailPost);
+        }
+
+        haptic('medium');
+        input.value = '';
+        input.style.height = 'auto';
+      } catch (err) {
+        showToast(`Izoh yuborilmadi: ${err.message || 'tarmoq xatosi'}`);
+      } finally {
+        isSubmittingComment = false;
+        submitBtn.textContent = prevLabel;
+        toggleCommentBtn();
+      }
+    }
+
+    function openReplyModal(postId, commentId) {
+      const post = (activeDetailPost && String(activeDetailPost.id) === String(postId))
+        ? activeDetailPost
+        : getMergedPosts().find(p => String(p.id) === String(postId));
+
+      const targetComment = findCommentInTree(post?.comments, commentId);
+      if (!targetComment) {
+        showToast('Izoh topilmadi');
+        return;
+      }
+
+      activeReplyTarget = {
+        postId: String(postId),
+        commentId: String(targetComment.id),
+        targetAuthorId: String(targetComment.authorId || ''),
+        targetHandle: targetComment.handle
+      };
+
+      const targetVerified = resolveVerifiedStatus(targetComment.authorId, targetComment.authorVerified);
+      document.getElementById('replyTargetAvatar').innerHTML = renderAvatarHTML(
+        { name: targetComment.author, photoUrl: targetComment.photoUrl, initials: targetComment.initials },
+        'w-10 h-10 text-xs'
+      );
+      document.getElementById('replyTargetAuthor').innerHTML = `<span>${escapeHTML(targetComment.author)}</span>${renderVerifiedBadge(targetVerified)}`;
+      document.getElementById('replyTargetHandle').textContent = targetComment.handle;
+      document.getElementById('replyTargetTime').textContent = formatRelativeTime(targetComment.createdAtMs);
+      document.getElementById('replyTargetText').textContent = targetComment.text;
+      document.getElementById('replyTargetMention').textContent = targetComment.handle;
+
+      document.getElementById('replyMyAvatar').innerHTML = renderAvatarHTML(currentUser, 'w-10 h-10 text-xs');
+      document.getElementById('replyMyAuthor').innerHTML = `<span>${escapeHTML(currentUser.name)}</span>${renderVerifiedBadge(currentUser.verified)}`;
+      document.getElementById('replyMyHandle').textContent = currentUser.handle;
+
+      const input = document.getElementById('replyModalInput');
+      input.value = '';
+      toggleReplyModalBtn();
+      document.getElementById('replyModal').classList.remove('hidden');
+      setTimeout(() => input.focus(), 80);
+    }
+
+    function closeReplyModal() {
+      if (isSubmittingReply) return;
+      activeReplyTarget = null;
+      document.getElementById('replyModal').classList.add('hidden');
+    }
+
+    async function submitNestedReply() {
+      if (!activeReplyTarget || isSubmittingReply) return;
+      const input = document.getElementById('replyModalInput');
+      const submitBtn = document.getElementById('submitReplyModalBtn');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const { postId, commentId, targetAuthorId, targetHandle } = activeReplyTarget;
+      const post = (activeDetailPost && String(activeDetailPost.id) === String(postId))
+        ? activeDetailPost
+        : getMergedPosts().find(p => String(p.id) === String(postId));
+      if (!post) return;
+
+      isSubmittingReply = true;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Yuborilmoqda...';
+
+      try {
+        if (appMode === 'firebase' && !post.isLocalOnly) {
+          await window.LentaBackend.createComment(post.id, currentUser, text, commentId, targetAuthorId);
+        } else {
+          const localPosts = getLocalPosts();
+          const localPost = localPosts.find(p => String(p.id) === String(post.id));
+          const parentNode = findCommentInTree(localPost?.comments, commentId);
+          if (!parentNode) throw new Error('Javob yozilayotgan izoh topilmadi');
+
+          if (!Array.isArray(parentNode.replies)) parentNode.replies = [];
+          const nowMs = Date.now();
+          parentNode.replies.push({
+            id: `r_${nowMs}`,
+            postId: String(post.id),
+            parentCommentId: String(commentId),
+            replyToHandle: targetHandle,
+            authorId: currentUser.id,
+            author: currentUser.name,
+            handle: currentUser.handle,
+            photoUrl: currentUser.photoUrl,
+            initials: safeExtractInitials(currentUser.name),
+            authorVerified: currentUser.verified,
+            createdAtMs: nowMs,
+            time: 'hozir',
+            text,
+            likes: 0,
+            liked: false,
+            saved: false,
+            replies: []
+          });
+          localPost.commentsCount = (localPost.commentsCount || 0) + 1;
+          saveLocalPosts(localPosts);
+          pushLocalNotificationForRecipient(targetAuthorId, {
+            type: 'reply',
+            actorId: currentUser.id,
+            actorName: currentUser.name,
+            actorPhoto: currentUser.photoUrl,
+            actorInitials: safeExtractInitials(currentUser.name),
+            postId: post.id,
+            commentId,
+            previewText: text
+          });
+          activeDetailPost = { ...localPost };
+          renderDetailContent(activeDetailPost);
+        }
+
+        haptic('medium');
+        activeReplyTarget = null;
+        document.getElementById('replyModal').classList.add('hidden');
+      } catch (err) {
+        showToast(`Javob yuborilmadi: ${err.message || 'tarmoq xatosi'}`);
+      } finally {
+        isSubmittingReply = false;
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Javob';
+      }
+    }
+
+    // =========================================================================
+    // ATOMIK LIKE VA SAVE (XATOLAR YASHIRILMAYDI)
+    // =========================================================================
+    async function toggleLike(type, postId, commentId = null) {
+      const targetId = type === 'post' ? String(postId) : String(commentId);
+      const lockKey = `like_${type}_${targetId}`;
+      if (inFlightReactions.has(lockKey)) return;
+
+      const post = (activeDetailPost && String(activeDetailPost.id) === String(postId))
+        ? activeDetailPost
+        : getMergedPosts().find(p => String(p.id) === String(postId));
+      if (!post) return;
+
+      const item = type === 'post' ? post : findCommentInTree(post.comments, commentId);
+      if (!item) return;
+
+      const prevLiked = Boolean(item.liked);
+      const prevLikes = Number(item.likes || 0);
+      const nextLiked = !prevLiked;
+
+      // Optimistik UI yangilanish
+      item.liked = nextLiked;
+      item.likes = Math.max(0, prevLikes + (nextLiked ? 1 : -1));
+      haptic('light');
+      if (activePostId) renderDetailContent(post);
+      else renderFeed();
+
+      inFlightReactions.add(lockKey);
+      try {
+        if (appMode === 'firebase' && !post.isLocalOnly) {
+          const colName = type === 'post' ? 'posts' : 'comments';
+          const res = await window.LentaBackend.toggleLikeAtomic(
+            colName,
+            targetId,
+            currentUser,
+            nextLiked,
+            {
+              recipientId: item.authorId,
+              postId: post.id,
+              commentId: type === 'comment' ? targetId : null,
+              previewText: item.text
+            }
+          );
+          item.liked = res.liked;
+          item.likes = res.likesCount;
+          if (activePostId) renderDetailContent(post);
+          else renderFeed();
+        } else {
+          const localPosts = getLocalPosts();
+          const lp = localPosts.find(p => String(p.id) === String(post.id));
+          if (lp) {
+            const targetLocal = type === 'post' ? lp : findCommentInTree(lp.comments, commentId);
+            if (targetLocal) {
+              targetLocal.liked = nextLiked;
+              targetLocal.likes = Math.max(0, (targetLocal.likes || 0) + (nextLiked ? 1 : -1));
+              saveLocalPosts(localPosts);
+            }
+          }
+          if (nextLiked) {
+            pushLocalNotificationForRecipient(item.authorId, {
+              type: 'like',
+              actorId: currentUser.id,
+              actorName: currentUser.name,
+              actorPhoto: currentUser.photoUrl,
+              actorInitials: safeExtractInitials(currentUser.name),
+              postId: post.id,
+              commentId: type === 'comment' ? targetId : null,
+              previewText: item.text
+            });
+          }
+        }
+      } catch (err) {
+        // Serverda xato bo‘lsa UI ni asl holatiga qaytarish va xabar ko‘rsatish
+        item.liked = prevLiked;
+        item.likes = prevLikes;
+        if (activePostId) renderDetailContent(post);
+        else renderFeed();
+        showToast(`Like saqlanmadi: ${err.message || 'internetni tekshiring'}`);
+      } finally {
+        inFlightReactions.delete(lockKey);
+      }
+    }
+
+    async function toggleSave(type, postId, commentId = null) {
+      const targetId = type === 'post' ? String(postId) : String(commentId);
+      const lockKey = `save_${type}_${targetId}`;
+      if (inFlightReactions.has(lockKey)) return;
+
+      const post = (activeDetailPost && String(activeDetailPost.id) === String(postId))
+        ? activeDetailPost
+        : getMergedPosts().find(p => String(p.id) === String(postId));
+      if (!post) return;
+
+      const item = type === 'post' ? post : findCommentInTree(post.comments, commentId);
+      if (!item) return;
+
+      const prevSaved = Boolean(item.saved);
+      const nextSaved = !prevSaved;
+
+      item.saved = nextSaved;
+      haptic('light');
+      if (activePostId) renderDetailContent(post);
+      else renderFeed();
+
+      inFlightReactions.add(lockKey);
+      try {
+        if (appMode === 'firebase' && !post.isLocalOnly) {
+          const colName = type === 'post' ? 'posts' : 'comments';
+          const res = await window.LentaBackend.toggleSaveAtomic(colName, targetId, currentUser.id, nextSaved);
+          item.saved = res.saved;
+          if (activePostId) renderDetailContent(post);
+          else renderFeed();
+        } else {
+          const localPosts = getLocalPosts();
+          const lp = localPosts.find(p => String(p.id) === String(post.id));
+          if (lp) {
+            const targetLocal = type === 'post' ? lp : findCommentInTree(lp.comments, commentId);
+            if (targetLocal) {
+              targetLocal.saved = nextSaved;
+              saveLocalPosts(localPosts);
+            }
+          }
+        }
+      } catch (err) {
+        item.saved = prevSaved;
+        if (activePostId) renderDetailContent(post);
+        else renderFeed();
+        showToast(`Saqlashda xatolik: ${err.message || 'internetni tekshiring'}`);
+      } finally {
+        inFlightReactions.delete(lockKey);
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => toast.classList.add('hidden'), 2600);
+    }
+
+    function shareItem(postId = null) {
+      haptic('light');
+      const url = new URL(window.location.href);
+      if (postId) url.searchParams.set('post', String(postId));
+      if (navigator.clipboard) navigator.clipboard.writeText(url.toString()).catch(() => {});
+      showToast('Havola nusxalandi');
+    }
+
+    
+    // =========================================================================
+    // YANGI POST YARATISH (YARIM OYNA)
+    // =========================================================================
+    function openPostModal() {
+      haptic('light');
+      const sheet = document.getElementById('postSheet');
+      const input = document.getElementById('newPostText');
+      sheet.style.transform = '';
+      input.value = '';
+      togglePublishBtn();
+      document.getElementById('postModal').classList.remove('hidden');
+      setTimeout(() => input.focus(), 100);
+    }
+
+    function closePostModal() {
+      if (isSubmittingPost) return;
+      const sheet = document.getElementById('postSheet');
+      sheet.style.transform = '';
+      document.getElementById('postModal').classList.add('hidden');
+    }
+
+    (function initSheetSwipe() {
+      const handle = document.getElementById('postSheetHandle');
+      const sheet = document.getElementById('postSheet');
+      let startY = 0;
+      let currentDelta = 0;
+
+      handle.addEventListener('touchstart', (e) => {
+        startY = e.touches[0].clientY;
+        currentDelta = 0;
+        sheet.style.transition = 'none';
+      }, { passive: true });
+
+      handle.addEventListener('touchmove', (e) => {
+        const deltaY = e.touches[0].clientY - startY;
+        if (deltaY > 0) {
+          currentDelta = deltaY;
+          sheet.style.transform = `translateY(${deltaY}px)`;
+        }
+      }, { passive: true });
+
+      handle.addEventListener('touchend', () => {
+        sheet.style.transition = '';
+        if (currentDelta > 90) closePostModal();
+        else sheet.style.transform = '';
+        currentDelta = 0;
+      });
+    })();
+
+    async function createPost() {
+      if (isSubmittingPost) return;
+      const input = document.getElementById('newPostText');
+      const publishBtn = document.getElementById('publishPostBtn');
+      const text = input.value.trim();
+      if (!text) return;
+
+      isSubmittingPost = true;
+      publishBtn.disabled = true;
+      publishBtn.textContent = 'Yuborilmoqda...';
+
+      try {
+        if (appMode === 'firebase' && window.LentaBackend?.isReady()) {
+          await window.LentaBackend.createPost(currentUser, text);
+          showToast('Post chop etildi');
+        } else if (appMode === 'local') {
+          const nowMs = Date.now();
+          const posts = getLocalPosts();
+          posts.unshift({
+            id: `local_${nowMs}`,
+            clientTempId: `tmp_${nowMs}_${Math.random().toString(36).slice(2, 7)}`,
+            authorId: currentUser.id,
+            author: currentUser.name,
+            handle: currentUser.handle,
+            photoUrl: currentUser.photoUrl,
+            initials: safeExtractInitials(currentUser.name),
+            authorVerified: currentUser.verified,
+            createdAtMs: nowMs,
+            time: 'hozir',
+            text,
+            views: 1,
+            likes: 0,
+            liked: false,
+            saved: false,
+            commentsCount: 0,
+            comments: [],
+            isLocalOnly: true
+          });
+          saveLocalPosts(posts);
+          showToast('Post mahalliy xotiraga saqlandi');
+        } else {
+          throw new Error('Serverga ulanmagan. Internetni tekshirib qayta urinib ko‘ring.');
+        }
+
+        haptic('medium');
+        isSubmittingPost = false;
+        closePostModal();
+        if (activePostId) closeDetailView();
+        else renderFeed();
+      } catch (err) {
+        showToast(err.message || 'Post yuborilmadi. Qayta urinib ko‘ring.');
+      } finally {
+        isSubmittingPost = false;
+        publishBtn.disabled = false;
+        publishBtn.textContent = 'Post';
+      }
+    }
+
+    
+    // =========================================================================
+    // L.uz ADMIN DASHBOARD VA ADMIN_IDS TEKSHIRUVI
+    // =========================================================================
+    let adminSearchTimer = null;
+    let adminCurrentQuery = '';
+    let adminUsersCache = [];
+    let adminNextCursor = null;
+    let adminSelectedUser = null;
+    let adminPendingVerifyAction = null;
+
+    function getAdminHeaders() {
+      return {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': tg?.initData || ''
+      };
+    }
+
+    async function checkAdminAccess() {
+      if (!tg?.initData) return;
+      try {
+        const res = await fetch('/api/admin?action=check', { headers: getAdminHeaders() });
+        const data = await res.json();
+        if (res.ok && data.ok && data.isAdmin) {
+          isCurrentUserAdmin = true;
+          document.getElementById('adminHeaderBtn').classList.remove('hidden');
+          renderFeed();
+        }
+      } catch (err) {
+        console.warn('[Admin check error]:', err);
+      }
+    }
+
+    function renderStatSkeletons() {
+      const cardSkeleton = `
+        <div class="ios-card p-4 space-y-3">
+          <div class="w-8 h-8 rounded-xl skeleton"></div>
+          <div class="w-20 h-7 rounded-lg skeleton"></div>
+          <div class="w-28 h-3.5 rounded skeleton"></div>
+        </div>
+      `;
+      document.getElementById('statsGridOverall').innerHTML = cardSkeleton.repeat(4);
+      document.getElementById('statsGridToday').innerHTML = cardSkeleton.repeat(3);
+      document.getElementById('statsGridWeekly').innerHTML = cardSkeleton.repeat(3);
+    }
+
+    function renderStatCard({ label, value, iconSvg, accentClass = 'text-white bg-white/[0.08]' }) {
+      return `
+        <div class="ios-card p-4 flex flex-col justify-between transition hover:border-white/[0.14]">
+          <div class="w-9 h-9 rounded-xl ${accentClass} flex items-center justify-center mb-3">
+            ${iconSvg}
+          </div>
+          <div class="text-[26px] font-extrabold text-white tracking-tight leading-none">
+            ${formatCount(value)}
+          </div>
+          <div class="text-[12.5px] font-medium text-[#8e8e93] mt-1.5 leading-snug">
+            ${escapeHTML(label)}
+          </div>
+        </div>
+      `;
+    }
+
+    const STAT_ICONS = {
+      users: `<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" /></svg>`,
+      posts: `<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" /></svg>`,
+      comments: `<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 0 1 .865-.501 48.172 48.172 0 0 0 3.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z" /></svg>`,
+      views: `<svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></svg>`
+    };
+
+    function showAdminError(title, message) {
+      const banner = document.getElementById('adminErrorBanner');
+      document.getElementById('adminErrorTitle').textContent = title;
+      document.getElementById('adminErrorText').textContent = message;
+      banner.classList.remove('hidden');
+    }
+
+    function hideAdminError() {
+      document.getElementById('adminErrorBanner').classList.add('hidden');
+    }
+
+    async function fetchAdminStats() {
+      renderStatSkeletons();
+      try {
+        const res = await fetch('/api/admin?action=stats', { headers: getAdminHeaders() });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+          showAdminError('Kirish yoki yuklash xatosi', data.error || 'Serverdan maʼlumot olinmadi.');
+          document.getElementById('adminStatsSection').classList.add('opacity-40');
+          document.getElementById('adminUsersSection').classList.add('opacity-40', 'pointer-events-none');
+          return false;
+        }
+
+        hideAdminError();
+        document.getElementById('adminStatsSection').classList.remove('opacity-40');
+        document.getElementById('adminUsersSection').classList.remove('opacity-40', 'pointer-events-none');
+        document.getElementById('adminLastSyncText').textContent = data.serverTimeUtc5 || '';
+
+        const s = data.stats;
+        document.getElementById('statsGridOverall').innerHTML = [
+          renderStatCard({ label: 'Jami foydalanuvchilar', value: s.totalUsers, iconSvg: STAT_ICONS.users, accentClass: 'text-[#1d9bf0] bg-[#1d9bf0]/15' }),
+          renderStatCard({ label: 'Jami postlar', value: s.totalPosts, iconSvg: STAT_ICONS.posts, accentClass: 'text-emerald-400 bg-emerald-500/15' }),
+          renderStatCard({ label: 'Jami izohlar', value: s.totalComments, iconSvg: STAT_ICONS.comments, accentClass: 'text-amber-400 bg-amber-500/15' }),
+          renderStatCard({ label: 'Jami koʻrishlar', value: s.totalViews, iconSvg: STAT_ICONS.views, accentClass: 'text-purple-400 bg-purple-500/15' })
+        ].join('');
+
+        document.getElementById('statsGridToday').innerHTML = [
+          renderStatCard({ label: 'Bugungi foydalanuvchilar', value: s.todayUsers, iconSvg: STAT_ICONS.users, accentClass: 'text-[#1d9bf0] bg-[#1d9bf0]/15' }),
+          renderStatCard({ label: 'Bugungi postlar', value: s.todayPosts, iconSvg: STAT_ICONS.posts, accentClass: 'text-emerald-400 bg-emerald-500/15' }),
+          renderStatCard({ label: 'Bugungi izohlar', value: s.todayComments, iconSvg: STAT_ICONS.comments, accentClass: 'text-amber-400 bg-amber-500/15' })
+        ].join('');
+
+        document.getElementById('statsGridWeekly').innerHTML = [
+          renderStatCard({ label: 'Haftalik foydalanuvchilar', value: s.weekUsers, iconSvg: STAT_ICONS.users, accentClass: 'text-[#1d9bf0] bg-[#1d9bf0]/15' }),
+          renderStatCard({ label: 'Haftalik postlar', value: s.weekPosts, iconSvg: STAT_ICONS.posts, accentClass: 'text-emerald-400 bg-emerald-500/15' }),
+          renderStatCard({ label: 'Haftalik izohlar', value: s.weekComments, iconSvg: STAT_ICONS.comments, accentClass: 'text-amber-400 bg-amber-500/15' })
+        ].join('');
+
+        return true;
+      } catch (err) {
+        showAdminError('Tarmoq xatosi', 'Server bilan bogʻlanib boʻlmadi. Internet yoki Vercel API holatini tekshiring.');
+        return false;
+      }
+    }
+
+    function renderUsersSkeleton() {
+      document.getElementById('adminUsersList').innerHTML = `
+        <div class="ios-card p-3.5 flex items-center gap-3">
+          <div class="w-11 h-11 rounded-full skeleton shrink-0"></div>
+          <div class="flex-1 space-y-2">
+            <div class="w-32 h-4 rounded skeleton"></div>
+            <div class="w-44 h-3 rounded skeleton"></div>
+          </div>
+        </div>
+      `.repeat(3);
+    }
+
+    async function searchAdminUsers(q = '', append = false) {
+      const listEl = document.getElementById('adminUsersList');
+      const loadMoreWrap = document.getElementById('adminLoadMoreWrap');
+
+      if (!append) {
+        adminNextCursor = null;
+        renderUsersSkeleton();
+      }
+
+      try {
+        const params = new URLSearchParams({ action: 'searchUsers', q, limit: '15' });
+        if (append && adminNextCursor) params.set('cursor', adminNextCursor);
+
+        const res = await fetch(`/api/admin?${params.toString()}`, { headers: getAdminHeaders() });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+          listEl.innerHTML = `<div class="ios-card p-6 text-center text-[13px] text-red-400">${escapeHTML(data.error || 'Qidiruvda xatolik')}</div>`;
+          loadMoreWrap.classList.add('hidden');
+          return;
+        }
+
+        adminUsersCache = append ? [...adminUsersCache, ...data.users] : data.users;
+        adminNextCursor = data.nextCursor || null;
+
+        if (!adminUsersCache.length) {
+          listEl.innerHTML = `
+            <div class="ios-card py-10 px-4 text-center">
+              <p class="text-[15px] font-semibold text-white">Foydalanuvchi topilmadi</p>
+              <p class="text-[12.5px] text-[#71767b] mt-1">Boshqa ism, @username yoki Telegram ID kiriting</p>
+            </div>
+          `;
+          loadMoreWrap.classList.add('hidden');
+          return;
+        }
+
+        listEl.innerHTML = adminUsersCache.map(u => {
+          const avatarObj = { name: u.name, photoUrl: u.photoUrl, initials: safeExtractInitials(u.name) };
+          return `
+            <div
+              onclick='openAdminUserDetail(${JSON.stringify(u.id)})'
+              class="ios-card p-3.5 flex items-center justify-between gap-3 hover:border-white/20 active:scale-[0.99] transition cursor-pointer"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                ${renderAvatarHTML(avatarObj, 'w-11 h-11 text-xs')}
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1 text-[15px] font-bold text-white">
+                    <span class="truncate">${escapeHTML(u.name)}</span>
+                    ${renderVerifiedBadge(u.verified)}
+                  </div>
+                  <div class="text-[12.5px] text-[#8e8e93] truncate">
+                    ${escapeHTML(u.username)} · ID: ${escapeHTML(u.telegramId)}
+                  </div>
+                  <div class="text-[11.5px] text-[#71767b] mt-0.5">
+                    Sana: ${escapeHTML(u.createdAtFormatted)} · <span class="text-white/80 font-medium">${u.postsCount} ta post</span>
+                  </div>
+                </div>
+              </div>
+              <svg class="w-4 h-4 text-[#71767b] shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+              </svg>
+            </div>
+          `;
+        }).join('');
+
+        if (adminNextCursor) loadMoreWrap.classList.remove('hidden');
+        else loadMoreWrap.classList.add('hidden');
+      } catch (err) {
+        listEl.innerHTML = `<div class="ios-card p-6 text-center text-[13px] text-red-400">Foydalanuvchilarni yuklashda tarmoq xatosi</div>`;
+      }
+    }
+
+    function onAdminSearchInput(val) {
+      adminCurrentQuery = val;
+      const clearBtn = document.getElementById('adminSearchClearBtn');
+      if (val.trim()) clearBtn.classList.remove('hidden');
+      else clearBtn.classList.add('hidden');
+
+      clearTimeout(adminSearchTimer);
+      adminSearchTimer = setTimeout(() => {
+        searchAdminUsers(val.trim(), false);
+      }, 300);
+    }
+
+    function clearAdminSearch() {
+      const input = document.getElementById('adminUserSearchInput');
+      input.value = '';
+      onAdminSearchInput('');
+      input.focus();
+    }
+
+    function loadMoreAdminUsers() {
+      if (!adminNextCursor) return;
+      searchAdminUsers(adminCurrentQuery.trim(), true);
+    }
+
+    function openAdminUserDetail(userId) {
+      const user = adminUsersCache.find(u => String(u.id) === String(userId));
+      if (!user) return;
+      adminSelectedUser = user;
+      haptic('light');
+
+      const avatarObj = { name: user.name, photoUrl: user.photoUrl, initials: safeExtractInitials(user.name) };
+      const actionBtnHTML = user.verified
+        ? `
+          <button
+            onclick="openVerifyConfirmModal(false)"
+            class="w-full py-3.5 rounded-2xl bg-[#f4212e]/15 hover:bg-[#f4212e]/25 border border-[#f4212e]/30 text-[#f4212e] font-bold text-[14px] transition active:scale-[0.99] flex items-center justify-center gap-2"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+            <span>Tasdiqlash belgisini olib tashlash</span>
+          </button>
+        `
+        : `
+          <button
+            onclick="openVerifyConfirmModal(true)"
+            class="w-full py-3.5 rounded-2xl bg-[#1d9bf0] hover:bg-[#1a8cd8] text-white font-bold text-[14px] transition active:scale-[0.99] flex items-center justify-center gap-2"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+            </svg>
+            <span>Tasdiqlash belgisini berish</span>
+          </button>
+        `;
+
+      document.getElementById('adminUserDetailContent').innerHTML = `
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3.5 min-w-0">
+            ${renderAvatarHTML(avatarObj, 'w-14 h-14 text-base')}
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 text-[18px] font-bold text-white">
+                <span class="truncate">${escapeHTML(user.name)}</span>
+                ${renderVerifiedBadge(user.verified, 'w-[18px] h-[18px]')}
+              </div>
+              <div class="text-[14px] text-[#8e8e93] truncate">${escapeHTML(user.username)}</div>
+            </div>
+          </div>
+          <button onclick="closeAdminUserDetail()" class="p-1.5 rounded-full bg-white/[0.06] text-[#8e8e93] hover:text-white">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 my-4 text-[13px]">
+          <div class="p-3 rounded-2xl bg-black/60 border border-white/[0.06]">
+            <div class="text-[#71767b] text-[11.5px]">Telegram ID</div>
+            <div class="text-white font-semibold mt-0.5 truncate">${escapeHTML(user.telegramId)}</div>
+          </div>
+          <div class="p-3 rounded-2xl bg-black/60 border border-white/[0.06]">
+            <div class="text-[#71767b] text-[11.5px]">Ichki ID</div>
+            <div class="text-white font-semibold mt-0.5 truncate">${escapeHTML(user.id)}</div>
+          </div>
+          <div class="p-3 rounded-2xl bg-black/60 border border-white/[0.06]">
+            <div class="text-[#71767b] text-[11.5px]">Roʻyxatdan oʻtgan</div>
+            <div class="text-white font-semibold mt-0.5">${escapeHTML(user.createdAtFormatted)}</div>
+          </div>
+          <div class="p-3 rounded-2xl bg-black/60 border border-white/[0.06]">
+            <div class="text-[#71767b] text-[11.5px]">Jami postlari</div>
+            <div class="text-white font-semibold mt-0.5">${user.postsCount} ta</div>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          ${actionBtnHTML}
+          <button
+            onclick="goToProfile('${escapeHTML(user.id)}')"
+            class="w-full py-3 rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] text-[13.5px] font-semibold text-white transition"
+          >
+            Platformadagi profilini ochish
+          </button>
+        </div>
+      `;
+
+      document.getElementById('adminUserDetailModal').classList.remove('hidden');
+    }
+
+    function closeAdminUserDetail() {
+      document.getElementById('adminUserDetailModal').classList.add('hidden');
+    }
+
+    function openVerifyConfirmModal(grantVerified) {
+      if (!adminSelectedUser) return;
+      adminPendingVerifyAction = { targetUserId: adminSelectedUser.id, verified: grantVerified };
+
+      const iconEl = document.getElementById('verifyConfirmIcon');
+      const titleEl = document.getElementById('verifyConfirmTitle');
+      const descEl = document.getElementById('verifyConfirmDesc');
+      const proceedBtn = document.getElementById('verifyProceedBtn');
+
+      if (grantVerified) {
+        iconEl.className = 'w-9 h-9 rounded-full bg-[#1d9bf0]/15 text-[#1d9bf0] flex items-center justify-center shrink-0';
+        iconEl.innerHTML = renderVerifiedBadge(true, 'w-5 h-5');
+        titleEl.textContent = 'Tasdiqlash belgisini berish';
+        descEl.textContent = `${adminSelectedUser.name} (${adminSelectedUser.username}) profiliga va barcha postlariga koʻk ✓ tasdiqlash belgisi berilsinmi?`;
+        proceedBtn.className = 'py-3 rounded-2xl bg-[#1d9bf0] hover:bg-[#1a8cd8] text-white text-[14px] font-bold transition active:scale-95';
+        proceedBtn.textContent = 'Ha, berish';
+      } else {
+        iconEl.className = 'w-9 h-9 rounded-full bg-[#f4212e]/15 text-[#f4212e] flex items-center justify-center shrink-0';
+        iconEl.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>`;
+        titleEl.textContent = 'Belgi olib tashlansinmi?';
+        descEl.textContent = `${adminSelectedUser.name} (${adminSelectedUser.username}) profili va postlaridan koʻk ✓ tasdiqlash belgisi olib tashlanadi.`;
+        proceedBtn.className = 'py-3 rounded-2xl bg-[#f4212e] hover:bg-[#dc1d29] text-white text-[14px] font-bold transition active:scale-95';
+        proceedBtn.textContent = 'Olib tashlash';
+      }
+
+      document.getElementById('adminVerifyConfirmModal').classList.remove('hidden');
+    }
+
+    function closeVerifyConfirmModal() {
+      adminPendingVerifyAction = null;
+      document.getElementById('adminVerifyConfirmModal').classList.add('hidden');
+    }
+
+    async function executeVerifiedChange() {
+      if (!adminPendingVerifyAction) return;
+      const { targetUserId, verified } = adminPendingVerifyAction;
+      const proceedBtn = document.getElementById('verifyProceedBtn');
+      const prevText = proceedBtn.textContent;
+      proceedBtn.disabled = true;
+      proceedBtn.textContent = 'Saqlanmoqda...';
+
+      try {
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: getAdminHeaders(),
+          body: JSON.stringify({ action: 'setVerified', targetUserId, verified })
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+          showToast(data.error || 'Xatolik yuz berdi');
+          return;
+        }
+
+        haptic('medium');
+        closeVerifyConfirmModal();
+
+        // Kesh va barcha ko‘rinishlardagi verified holatini darhol yangilash
+        window.LentaBackend?.setCachedUserVerified(targetUserId, verified);
+        const dir = store.getJSON('lenta_users_v1', {});
+        dir[targetUserId] = { ...(dir[targetUserId] || {}), verified };
+        store.setJSON('lenta_users_v1', dir);
+
+        adminUsersCache = adminUsersCache.map(u =>
+          String(u.id) === String(targetUserId) ? { ...u, verified } : u
+        );
+        if (String(currentUser.id) === String(targetUserId)) {
+          currentUser.verified = verified;
+        }
+
+        if (activeDetailPost) renderDetailContent(activeDetailPost);
+        else renderFeed();
+
+        showToast(verified ? 'Tasdiqlash belgisi berildi ✓' : 'Tasdiqlash belgisi olib tashlandi');
+        openAdminUserDetail(targetUserId);
+        await searchAdminUsers(adminCurrentQuery.trim(), false);
+        await fetchAdminAuditLogs();
+      } catch (err) {
+        showToast('Server bilan aloqa xatosi');
+      } finally {
+        proceedBtn.disabled = false;
+        proceedBtn.textContent = prevText;
+      }
+    }
+
+    async function fetchAdminAuditLogs() {
+      const listEl = document.getElementById('adminAuditList');
+      listEl.innerHTML = `<div class="ios-card p-3.5"><div class="w-48 h-4 rounded skeleton"></div></div>`.repeat(2);
+
+      try {
+        const res = await fetch('/api/admin?action=auditLogs', { headers: getAdminHeaders() });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+          listEl.innerHTML = `<div class="ios-card p-4 text-[12.5px] text-[#71767b]">Audit jurnali yuklanmadi</div>`;
+          return;
+        }
+
+        if (!data.logs.length) {
+          listEl.innerHTML = `<div class="ios-card p-5 text-center text-[13px] text-[#71767b]">Hozircha audit yozuvlari yoʻq</div>`;
+          return;
+        }
+
+        listEl.innerHTML = data.logs.map(log => {
+          const isGrant = log.action === 'GRANT_VERIFIED';
+          return `
+            <div class="ios-card p-3.5 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 text-[13.5px] font-semibold text-white">
+                  <span class="truncate">${escapeHTML(log.targetUserName || log.targetUsername)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold ${isGrant ? 'bg-[#1d9bf0]/15 text-[#1d9bf0]' : 'bg-[#f4212e]/15 text-[#f4212e]'}">
+                    ${isGrant ? '✓ Berildi' : '✕ Olib tashlandi'}
+                  </span>
+                </div>
+                <div class="text-[11.5px] text-[#8e8e93] mt-0.5 truncate">
+                  Admin ID: ${escapeHTML(log.adminId)} → User ID: ${escapeHTML(log.targetUserId)}
+                </div>
+              </div>
+              <div class="text-[11px] text-[#71767b] shrink-0 text-right">
+                ${escapeHTML(log.timeFormatted)}
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        listEl.innerHTML = `<div class="ios-card p-4 text-[12.5px] text-[#71767b]">Audit jurnalini yuklashda xatolik</div>`;
+      }
+    }
+
+    async function refreshAdminAll() {
+      haptic('light');
+      const ok = await fetchAdminStats();
+      if (ok) {
+        await Promise.all([
+          searchAdminUsers(adminCurrentQuery.trim(), false),
+          fetchAdminAuditLogs()
+        ]);
+      }
+    }
+
+    function openAdminModal() {
+      haptic('light');
+      document.getElementById('adminModal').classList.remove('hidden');
+      refreshAdminAll();
+    }
+
+    function closeAdminModal() {
+      document.getElementById('adminModal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // SCROLL, VAQTNI AVTO-YANGILASH VA FIREBASE ULANISHI
+    // =========================================================================
+    let lastScrollY = window.scrollY;
+    window.addEventListener('scroll', () => {
+      if (activePostId) return;
+      const nav = document.getElementById('floatingNav');
+      const currentY = window.scrollY;
+      if (currentY > lastScrollY && currentY > 80) {
+        nav.classList.add('translate-y-44');
+      } else {
+        nav.classList.remove('translate-y-44');
+      }
+      lastScrollY = currentY;
+    }, { passive: true });
+
+    // Har 30 soniyada ekrandagi barcha vaqt yorliqlarini avtomatik yangilash
+    setInterval(() => {
+      document.querySelectorAll('.live-time[data-timestamp]').forEach(el => {
+        const ts = Number(el.getAttribute('data-timestamp'));
+        if (ts) el.textContent = formatRelativeTime(ts);
+      });
+    }, 30000);
+
+    function autoGrow(el) {
+      el.style.height = 'auto';
+      el.style.height = el.scrollHeight + 'px';
+    }
+    function togglePublishBtn() {
+      document.getElementById('publishPostBtn').disabled = !document.getElementById('newPostText').value.trim();
+    }
+    function toggleCommentBtn() {
+      document.getElementById('detailCommentSubmit').disabled = !document.getElementById('detailCommentInput').value.trim();
+    }
+    function toggleReplyModalBtn() {
+      document.getElementById('submitReplyModalBtn').disabled = !document.getElementById('replyModalInput').value.trim();
+    }
+    function toggleSaveEditBtn() {
+      document.getElementById('saveEditBtn').disabled = !document.getElementById('editModalInput').value.trim();
+    }
+    function escapeHTML(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function startFeedSubscription() {
+      if (!window.LentaBackend?.isReady()) {
+        isInitialFeedLoading = false;
+        updateConnectionUI('local', 'Firebase yuklanmadi — mahalliy rejim faollashtirildi.');
+        renderFeed();
+        return;
+      }
+
+      if (typeof unsubFeedListener === 'function') unsubFeedListener();
+
+      unsubFeedListener = window.LentaBackend.subscribePosts(
+        currentUser.id,
+        FEED_PAGE_SIZE,
+        ({ posts, lastDoc, hasMore }) => {
+          liveFirestorePosts = posts;
+          feedLastDoc = lastDoc;
+          feedHasMore = hasMore;
+          isInitialFeedLoading = false;
+          updateConnectionUI('firebase');
+          if (!activePostId) renderFeed();
+        },
+        (err) => {
+          isInitialFeedLoading = false;
+          updateConnectionUI('error', `Firestore xatosi: ${err.message || 'ruxsat yoki tarmoq muammosi'}`);
+          if (!activePostId) renderFeed();
+        }
+      );
+    }
+
+    async function initFirebaseFlow() {
+      if (!window.LentaBackend?.isReady()) {
+        isInitialFeedLoading = false;
+        updateConnectionUI('local', 'Firebase moduli yuklanmadi. Mahalliy rejimda ishlamoqda.');
+        renderFeed();
+        return;
+      }
+
+      try {
+        const synced = await window.LentaBackend.syncUser(currentUser);
+        if (synced) currentUser = synced;
+      } catch (err) {
+        showToast(`Profil sinxronizatsiyasi xatosi: ${err.message || 'ruxsat xatosi'}`);
+      }
+
+      startFeedSubscription();
+
+      const urlPostId = new URLSearchParams(window.location.search).get('post');
+      if (urlPostId && !activePostId) {
+        openDetailView(urlPostId);
+      }
+    }
+
+    function retryFirebaseConnection() {
+      haptic('light');
+      isInitialFeedLoading = true;
+      renderFeed();
+      initFirebaseFlow();
+    }
+
+    window.addEventListener('online', () => {
+      if (appMode === 'error') retryFirebaseConnection();
+    });
+
+    window.addEventListener('offline', () => {
+      updateConnectionUI('error', 'Internet aloqasi uzildi.');
+    });
+
+    // Sahifadan chiqilganda barcha realtime listenerlarni to‘xtatish
+    window.addEventListener('beforeunload', () => {
+      if (typeof unsubFeedListener === 'function') unsubFeedListener();
+      cleanupDetailListeners();
+    });
+
+    document.getElementById('commentBoxAvatar').innerHTML = renderAvatarHTML(currentUser, 'w-8 h-8 text-xs');
+    renderFloatingNav('home');
+    renderFeed();
+    checkAdminAccess();
+
+    if (window.LentaBackend) {
+      initFirebaseFlow();
+    } else {
+      window.addEventListener('lenta-firebase-ready', initFirebaseFlow, { once: true });
+      window.addEventListener('lenta-firebase-error', () => {
+        isInitialFeedLoading = false;
+        updateConnectionUI('local', 'Firebase ulanmadi — mahalliy rejim faol.');
+        renderFeed();
+      }, { once: true });
+    }
+  </script>
+</body>
+</html>
