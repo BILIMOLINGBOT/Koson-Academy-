@@ -45,6 +45,24 @@
 
         .verified-badge-sm{width:15px;height:15px;flex-shrink:0;display:inline-block;vertical-align:middle}
 
+        /* Skeleton Loading */
+        .skeleton-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 13px;
+            padding: 14px 16px;
+            border-bottom: 1px solid #1c1c1e;
+        }
+        .skeleton-box {
+            background: linear-gradient(90deg, #1a1a1c 25%, #262629 50%, #1a1a1c 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.3s infinite linear;
+        }
+        @keyframes shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
         /* Notification List */
         .notif-list { display: flex; flex-direction: column; width: 100%; }
         
@@ -57,12 +75,12 @@
             background: #000;
             cursor: pointer; 
             transition: background 0.15s;
-            animation: fadeIn 0.3s ease-out;
+            animation: fadeIn 0.25s ease-out;
         }
         .notif-item:active { background: rgba(255, 255, 255, 0.05); }
         .notif-item.unread { background: rgba(255, 255, 255, 0.06); }
 
-        /* Chap ustun: Avatar (50px) va uning burchagidagi Ikonka */
+        /* Chap ustun: Kattalashtirilgan Avatar (50px) va uning burchagidagi Ikonka */
         .notif-avatar-wrap {
             position: relative;
             flex-shrink: 0;
@@ -111,7 +129,7 @@
         .icon-follow { fill: #8e8e93; color: #8e8e93; }
         .icon-comment, .icon-reply { fill: none; stroke: #8e8e93; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 
-        /* O'ng ustun: Ism + Tasdiqlash + Vaqt va Matn */
+        /* O'ng ustun: Ism + Tasdiqlash + Vaqt (yuqori qator) va Matn (pastda) */
         .notif-body { flex: 1; display: flex; flex-direction: column; min-width: 0; padding-top: 2px; }
         
         .notif-top-line {
@@ -148,6 +166,7 @@
             word-break: break-word; 
         }
 
+        /* Like / Comment / Reply matni (preview) */
         .notif-preview{
             font-size:15px;
             line-height:1.4;
@@ -161,23 +180,64 @@
             overflow:hidden;
         }
 
-        /* Skeleton & Lazy Loader */
-        .notif-loader{display:none;flex-direction:column;width:100%}
-        .notif-loader.active{display:flex}
-        .sk-row{display:flex;gap:13px;padding:14px 16px;border-bottom:1px solid #1c1c1e}
-        .sk-shimmer{background:#161618;background-image:linear-gradient(110deg,#161618 0%,#161618 35%,#26262b 50%,#161618 65%,#161618 100%);background-size:250% 100%;animation:skWave 1.35s linear infinite}
-        @keyframes skWave{0%{background-position:100% 0}100%{background-position:-100% 0}}
-        .sk-av{width:50px;height:50px;border-radius:50%;flex-shrink:0}
-        .sk-col{flex:1;display:flex;flex-direction:column;gap:8px;padding-top:4px}
-        .sk-l1{width:55%;height:13px;border-radius:6px}
-        .sk-l2{width:85%;height:12px;border-radius:6px}
-
         /* Empty State */
         .empty-container { display: none; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; text-align: center; margin-top: 20%; animation: fadeIn 0.4s ease-out; }
         .empty-title { font-size: 28px; font-weight: 800; margin-bottom: 8px; color: #e7e9ea; }
         .empty-text { color: #8e8e93; font-size: 15px; line-height: 1.5; max-width: 80%; }
         
         @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Confirm Modal (Telegram WebView uchun xavfsiz) */
+        .confirm-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 200;
+            background: rgba(0, 0, 0, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .confirm-card {
+            width: 100%;
+            max-width: 340px;
+            background: #141415;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 26px;
+            padding: 20px;
+        }
+        .confirm-title { font-size: 17px; font-weight: 700; color: #fff; margin-bottom: 6px; }
+        .confirm-desc { font-size: 14px; color: #8e8e93; line-height: 1.45; }
+        .confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+        .btn-cancel, .btn-danger {
+            border: none;
+            border-radius: 16px;
+            padding: 12px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-cancel { background: rgba(255, 255, 255, 0.08); color: #fff; }
+        .btn-danger { background: #ff2d55; color: #fff; }
+
+        /* Toast */
+        .toast-pill {
+            position: fixed;
+            top: 136px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 250;
+            display: none;
+            padding: 8px 16px;
+            border-radius: 999px;
+            background: #fff;
+            color: #000;
+            font-size: 13px;
+            font-weight: 600;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+        }
 
         /* ISLAND NAV */
         .bottom-nav{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:calc(100% - 32px);max-width:380px;background:rgba(28,28,30,0.85);backdrop-filter:blur(25px);-webkit-backdrop-filter:blur(25px);border:1px solid rgba(255,255,255,0.1);border-radius:40px;z-index:50;box-shadow:0 10px 40px rgba(0,0,0,0.6);padding:6px 12px}
@@ -190,19 +250,6 @@
         .nav-avatar,.nav-avatar-initial{width:26px;height:26px;border-radius:50%;object-fit:cover}
         .nav-avatar-initial{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:linear-gradient(135deg,#3a3a3c 0%,#1c1c1e 100%);color:#fff}
         .nav-badge{position:absolute;top:2px;right:25%;background:#ff2d55;color:#fff;font-size:10px;font-weight:700;border-radius:10px;padding:2px 5px;min-width:16px;text-align:center;line-height:1;border:2px solid #1c1c1e;z-index:10}
-
-        /* Action Sheet (Tasdiqlash oynasi) */
-        .sheet-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(8px);z-index:700;opacity:0;pointer-events:none;transition:opacity .2s}
-        .sheet-overlay.show{opacity:1;pointer-events:auto}
-        .action-sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,100%);width:100%;max-width:420px;background:#1c1c1e;border-radius:26px 26px 0 0;border:1px solid #2c2c2e;border-bottom:none;z-index:701;padding:16px 16px calc(24px + env(safe-area-inset-bottom));transition:transform .3s cubic-bezier(.34,1.2,.64,1);display:flex;flex-direction:column;gap:8px}
-        .action-sheet.show{transform:translate(-50%,0)}
-        .sheet-handle{width:36px;height:4px;background:#3a3a3c;border-radius:2px;margin:0 auto 8px}
-        .sheet-btn{width:100%;padding:15px 16px;background:#2c2c2e;border:none;border-radius:16px;color:#fff;font-size:15px;font-weight:600;text-align:center;cursor:pointer}
-        .sheet-btn.danger{color:#ff453a}
-        .sheet-btn.cancel{background:#141415;color:#8e8e93;margin-top:4px}
-
-        .toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%) translateY(20px);background:rgba(28,28,30,0.95);backdrop-filter:blur(10px);color:#fff;padding:12px 22px;border-radius:16px;font-size:14px;font-weight:500;z-index:1000;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;border:1px solid rgba(255,255,255,0.12);max-width:85%;text-align:center}
-        .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
     </style>
 </head>
 <body>
@@ -221,7 +268,6 @@
     </header>
 
     <div class="notif-list" id="notifList"></div>
-    <div class="notif-loader" id="notifLoader" aria-hidden="true"></div>
 
     <main class="empty-container" id="emptyState">
         <h2 class="empty-title">Hech narsa yo'q</h2>
@@ -229,14 +275,19 @@
     </main>
 </div>
 
-<!-- TASDIQLASH OYNASI -->
-<div class="sheet-overlay" id="sheetOverlay"></div>
-<div class="action-sheet" id="actionSheet">
-    <div class="sheet-handle"></div>
-    <div style="text-align:center;color:#8e8e93;font-size:13px;padding:6px 0 10px">Barcha bildirishnomalarni o'chirishni tasdiqlaysizmi?</div>
-    <button class="sheet-btn danger" id="confirmClearBtn">Ha, barchasi o'chirilsin</button>
-    <button class="sheet-btn cancel" id="sheetCancelBtn">Bekor qilish</button>
+<!-- O‘CHIRISHNI TASDIQLASH OYNASI -->
+<div class="confirm-overlay" id="clearConfirmOverlay">
+    <div class="confirm-card" onclick="event.stopPropagation()">
+        <div class="confirm-title">Barchasini o‘chirish</div>
+        <div class="confirm-desc">Barcha bildirishnomalar butunlay o‘chiriladi. Davom etasizmi?</div>
+        <div class="confirm-actions">
+            <button class="btn-cancel" id="cancelClearBtn">Bekor qilish</button>
+            <button class="btn-danger" id="confirmClearBtn">O‘chirish</button>
+        </div>
+    </div>
 </div>
+
+<div class="toast-pill" id="toastPill"></div>
 
 <!-- OROLCHA NAVIGATSIYA -->
 <nav class="bottom-nav">
@@ -248,40 +299,18 @@
     </div>
 </nav>
 
-<div class="toast" id="toast"></div>
+<script type="module" src="firebase-core.js"></script>
 
-<script type="module">
-    /* ================= FIREBASE SDK IMPORT & INIT (INDEX.HTML BILAN BIR XIL) ================= */
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { 
-        getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc,
-        query, orderBy, limit, startAfter, where, increment, onSnapshot, writeBatch
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-    const firebaseConfig = {
-        apiKey: "AIzaSyD0gBUJNcrgvvntcrfKK7Ky8t6_9Qb96Io",
-        authDomain: "bilimilova-64833.firebaseapp.com",
-        databaseURL: "https://bilimilova-64833-default-rtdb.europe-west1.firebasedatabase.app",
-        projectId: "bilimilova-64833",
-        storageBucket: "bilimilova-64833.firebasestorage.app",
-        messagingSenderId: "890689414502",
-        appId: "1:890689414502:web:8141d7aab413495c0c14a7",
-        measurementId: "G-ZBC8X1VVMZ"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-    const POSTS_COLLECTION = "luz_posts";
-    const USERS_COLLECTION = "luz_users";
-    const NOTIFS_COLLECTION = "luz_notifications";
-
-    const NOTIF_BATCH_SIZE = 20;
-
+<script>
+    
     /* ================= SYSTEM & BACK NAVIGATION ================= */
     const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
 
+    function haptic(type = 'light') {
+        try { tg?.HapticFeedback?.impactOccurred(type); } catch (_) {}
+    }
+
     function goBackPage() {
-        flushUsageTimeToServer();
         if (window.history.length > 1 && document.referrer) {
             window.history.back();
         } else {
@@ -291,7 +320,7 @@
 
     if (tg) {
         try {
-            tg.ready(); 
+            tg.ready();
             tg.expand();
             if (tg.requestFullscreen) tg.requestFullscreen();
             if (tg.setHeaderColor) tg.setHeaderColor('#000000');
@@ -300,242 +329,174 @@
                 tg.BackButton.show();
                 tg.BackButton.onClick(goBackPage);
             }
-        } catch (e) {}
+        } catch (_) {}
     }
+
+    const NOTIF_KEY = 'notifications';
+    const POST_STORE_KEY = 'lenta_posts_v1';
+    const LEGACY_POST_STORE_KEY = 'tg_feed_posts_v1';
+    const VERIFIED_KEY = 'luz_verified_badge';
 
     const VERIFIED_BADGE_SM_SVG = `<svg class="verified-badge-sm" viewBox="0 0 24 24" aria-label="Tasdiqlangan"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" fill="#ffffff" stroke="none"></path><path d="m9 12 2 2 4-4" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
 
-    /* ================= LAZY CACHES (FOYDALANUVCHILAR VA POSTLAR) ================= */
-    const UserCache = {
-        _map: new Map(),
-        _pending: new Map(),
-        get(uid) { return this._map.get(String(uid)) || null; },
-        set(uid, data) { if (uid && data) this._map.set(String(uid), data); },
-        async fetchOne(uid) {
-            const idStr = String(uid || '');
-            if (!idStr) return null;
-            if (this._map.has(idStr)) return this._map.get(idStr);
-            if (this._pending.has(idStr)) return this._pending.get(idStr);
-            const p = getDoc(doc(db, USERS_COLLECTION, idStr))
-                .then(s => {
-                    this._pending.delete(idStr);
-                    if (s.exists()) { this._map.set(idStr, s.data()); return s.data(); }
-                    return null;
-                })
-                .catch(() => { this._pending.delete(idStr); return null; });
-            this._pending.set(idStr, p);
-            return p;
+    const memStore = new Map();
+    const safeLocal = {
+        getJSON(key, fallback) {
+            if (window.LentaBackend?.safeStorage) {
+                return window.LentaBackend.safeStorage.getJSON(key, fallback);
+            }
+            try {
+                const raw = window.localStorage.getItem(key);
+                return raw ? (JSON.parse(raw) ?? fallback) : fallback;
+            } catch (_) {
+                return memStore.has(key) ? memStore.get(key) : fallback;
+            }
         },
-        async prefetch(uids) {
-            const unique = [...new Set(uids.map(String).filter(id => id && !this._map.has(id)))];
-            if (unique.length) await Promise.all(unique.map(id => this.fetchOne(id)));
+        setJSON(key, val) {
+            if (window.LentaBackend?.safeStorage) {
+                return window.LentaBackend.safeStorage.setJSON(key, val);
+            }
+            try {
+                window.localStorage.setItem(key, JSON.stringify(val));
+                return true;
+            } catch (_) {
+                memStore.set(key, val);
+                return false;
+            }
         }
     };
 
-    const PostCache = {
-        _map: new Map(),
-        _pending: new Map(),
-        get(pid) { return this._map.get(String(pid)) || null; },
-        async fetchOne(pid) {
-            const idStr = String(pid || '');
-            if (!idStr) return null;
-            if (this._map.has(idStr)) return this._map.get(idStr);
-            if (this._pending.has(idStr)) return this._pending.get(idStr);
-            const p = getDoc(doc(db, POSTS_COLLECTION, idStr))
-                .then(s => {
-                    this._pending.delete(idStr);
-                    if (s.exists()) { const d = { id: s.id, ...s.data() }; this._map.set(idStr, d); return d; }
-                    this._map.set(idStr, null);
-                    return null;
-                })
-                .catch(() => { this._pending.delete(idStr); return null; });
-            this._pending.set(idStr, p);
-            return p;
-        },
-        async prefetch(pids) {
-            const unique = [...new Set(pids.map(String).filter(id => id && !this._map.has(id)))];
-            if (unique.length) await Promise.all(unique.map(id => this.fetchOne(id)));
+    function getActiveUser() {
+        if (window.LentaBackend?.resolveCurrentUser) {
+            return window.LentaBackend.resolveCurrentUser(tg);
         }
-    };
+        const u = tg?.initDataUnsafe?.user;
+        if (u && u.id) {
+            const uid = String(u.id);
+            const name = [u.first_name, u.last_name].filter(Boolean).join(' ').trim() || 'Foydalanuvchi';
+            return {
+                id: uid,
+                userId: uid,
+                name,
+                firstName: u.first_name || name.split(' ')[0],
+                photo_url: u.photo_url || '',
+                photoUrl: u.photo_url || ''
+            };
+        }
+        const savedId = (() => { try { return localStorage.getItem('luz_current_user'); } catch (_) { return null; } })();
+        const dir = safeLocal.getJSON('lenta_users_v1', {});
+        if (savedId && dir[savedId]) {
+            return { ...dir[savedId], userId: String(savedId), id: String(savedId) };
+        }
+        return { id: 'tg_local_user', userId: 'tg_local_user', name: 'Foydalanuvchi', firstName: 'Profil', photo_url: '', photoUrl: '' };
+    }
 
-    /* ================= SESSION & SERVER-SIDE USER INIT ================= */
-    let currentUser = null;
+    let currentUser = getActiveUser();
+    let remoteNotifications = [];
+    let isInitialNotifsLoading = true;
+    let unsubNotifsListener = null;
+
+    function getFreshSenderInfo(sender) {
+        const sid = String(sender.id || '');
+        const cachedRemote = window.LentaBackend?.getCachedUser(sid);
+        if (cachedRemote) {
+            return {
+                id: sid,
+                name: cachedRemote.name || sender.name || 'Foydalanuvchi',
+                avatar: cachedRemote.photoUrl !== undefined ? cachedRemote.photoUrl : sender.avatar,
+                verified: Boolean(cachedRemote.verified)
+            };
+        }
+
+        const dir = safeLocal.getJSON('lenta_users_v1', {});
+        if (dir[sid]) {
+            return {
+                id: sid,
+                name: dir[sid].name || sender.name || 'Foydalanuvchi',
+                avatar: dir[sid].photoUrl !== undefined ? dir[sid].photoUrl : sender.avatar,
+                verified: Boolean(dir[sid].verified)
+            };
+        }
+
+        const users = safeLocal.getJSON('luz_users', []);
+        const freshUser = Array.isArray(users) ? users.find(u => String(u.userId || u.id) === sid) : null;
+        if (freshUser) {
+            const fullName = freshUser.name || [freshUser.firstName, freshUser.lastName].filter(Boolean).join(' ').trim();
+            return {
+                id: sid,
+                name: fullName || sender.name || 'Foydalanuvchi',
+                avatar: freshUser.photo_url !== undefined ? freshUser.photo_url : sender.avatar,
+                verified: Boolean(freshUser.verified || freshUser.isVerified)
+            };
+        }
+        return { ...sender, id: sid };
+    }
 
     function updateNavAvatar() {
-        const cu = currentUser || {};
-        const cuInit = escapeHtml((cu.firstName || 'L').charAt(0).toUpperCase());
+        const cu = currentUser || getActiveUser();
+        const photo = cu.photoUrl || cu.photo_url || '';
+        const cuInit = (cu.firstName || cu.name || 'F').trim().charAt(0).toUpperCase();
         const slot = document.getElementById('navAvatarSlot');
         if (slot) {
-            slot.innerHTML = cu.photo_url 
-                ? `<img class="nav-avatar" src="${escapeHtml(cu.photo_url)}" alt="">` 
-                : `<div class="nav-avatar-initial">${cuInit}</div>`;
+            slot.innerHTML = photo
+                ? `<img class="nav-avatar" src="${escapeHtml(photo)}" alt="">`
+                : `<div class="nav-avatar-initial">${escapeHtml(cuInit)}</div>`;
         }
     }
 
-    async function initSessionFromServer() {
-        if (!(tg && tg.initDataUnsafe && tg.initDataUnsafe.user)) {
-            updateNavAvatar();
-            return;
+    function isUserVerified(uid, fallbackVerified = false) {
+        if (!uid) return Boolean(fallbackVerified);
+        const sid = String(uid);
+        const cached = window.LentaBackend?.getCachedUser(sid);
+        if (cached && typeof cached.verified === 'boolean') return cached.verified;
+
+        const dir = safeLocal.getJSON('lenta_users_v1', {});
+        if (dir[sid] && typeof dir[sid].verified === 'boolean') return dir[sid].verified;
+
+        if (sid === String(currentUser?.userId)) {
+            const saved = (() => { try { return localStorage.getItem(VERIFIED_KEY); } catch (_) { return null; } })();
+            if (saved !== null) return saved === '1';
         }
-        const tU = tg.initDataUnsafe.user;
-        const realId = String(tU.id);
-        const nowIso = new Date().toISOString();
-
-        try {
-            const snap = await getDoc(doc(db, USERS_COLLECTION, realId));
-            const existing = snap.exists() ? snap.data() : null;
-            currentUser = {
-                ...(existing || {}),
-                userId: realId,
-                firstName: (existing?.isEdited && existing?.firstName) ? existing.firstName : (tU.first_name || ''),
-                lastName: (existing?.isEdited && existing?.lastName !== undefined) ? existing.lastName : (tU.last_name || ''),
-                username: (existing?.isEdited && existing?.username) ? existing.username : (tU.username || ''),
-                photo_url: (existing?.isEdited && existing?.photo_url) ? existing.photo_url : (tU.photo_url || existing?.photo_url || null),
-                verified: Boolean(existing?.verified || existing?.isVerified)
-            };
-            UserCache.set(realId, currentUser);
-            setDoc(doc(db, USERS_COLLECTION, realId), { lastActiveAt: nowIso }, { merge: true }).catch(() => {});
-        } catch {
-            currentUser = {
-                userId: realId,
-                firstName: tU.first_name || '',
-                lastName: tU.last_name || '',
-                photo_url: tU.photo_url || null
-            };
-        }
-
-        updateNavAvatar();
-        startActiveTimeTracker();
+        return Boolean(fallbackVerified);
     }
 
-    
-    /* ================= ACTIVE SCREEN TIME TRACKER (UZLUKSIZ VAQT HISOBLAGICH) ================= */
-    function getPeriodKeys(date = new Date()) {
-        const yyyy = date.getFullYear();
-        const mm = String(date.getMonth() + 1).padStart(2, '0');
-        const dd = String(date.getDate()).padStart(2, '0');
-
-        const tmp = new Date(Date.UTC(yyyy, date.getMonth(), date.getDate()));
-        const dayNum = tmp.getUTCDay() || 7;
-        tmp.setUTCDate(tmp.getUTCDate() + 4 - dayNum);
-        const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
-        const weekNo = Math.ceil((((tmp - yearStart) / 86400000) + 1) / 7);
-        const ww = String(weekNo).padStart(2, '0');
-
-        return {
-            dailyKey: `daily_${yyyy}-${mm}-${dd}`,
-            weeklyKey: `weekly_${tmp.getUTCFullYear()}-W${ww}`,
-            monthlyKey: `monthly_${yyyy}-${mm}`
-        };
+    function getInlineVerifiedBadge(uid, fallbackVerified = false) {
+        return isUserVerified(uid, fallbackVerified) ? VERIFIED_BADGE_SM_SVG : '';
     }
 
-    let activeSessionStart = null;
-    let accumulatedSeconds = 0;
-    let flushTimer = null;
-
-    function isAppForeground() {
-        return document.visibilityState === 'visible' && document.hasFocus();
-    }
-
-    function resumeTimeCounting() {
-        if (!currentUser || activeSessionStart !== null) return;
-        if (isAppForeground()) activeSessionStart = Date.now();
-    }
-
-    function pauseAndCollectSeconds() {
-        if (activeSessionStart !== null) {
-            const elapsed = Math.floor((Date.now() - activeSessionStart) / 1000);
-            if (elapsed > 0) accumulatedSeconds += elapsed;
-            activeSessionStart = null;
-        }
-    }
-
-    async function flushUsageTimeToServer() {
-        pauseAndCollectSeconds();
-        if (!currentUser || accumulatedSeconds <= 0) {
-            resumeTimeCounting();
-            return;
-        }
-        const secondsToSend = accumulatedSeconds;
-        accumulatedSeconds = 0;
-        const { dailyKey, weeklyKey, monthlyKey } = getPeriodKeys();
-
-        try {
-            await setDoc(doc(db, USERS_COLLECTION, String(currentUser.userId)), {
-                [`usageStats.${dailyKey}`]: increment(secondsToSend),
-                [`usageStats.${weeklyKey}`]: increment(secondsToSend),
-                [`usageStats.${monthlyKey}`]: increment(secondsToSend),
-                totalActiveSeconds: increment(secondsToSend),
-                lastActiveAt: new Date().toISOString()
-            }, { merge: true });
-        } catch {
-            accumulatedSeconds += secondsToSend;
-        }
-        resumeTimeCounting();
-    }
-
-    function startActiveTimeTracker() {
-        if (!currentUser) return;
-        resumeTimeCounting();
-        document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') resumeTimeCounting();
-            else flushUsageTimeToServer();
-        });
-        window.addEventListener('focus', resumeTimeCounting);
-        window.addEventListener('blur', flushUsageTimeToServer);
-        window.addEventListener('pagehide', flushUsageTimeToServer);
-        clearInterval(flushTimer);
-        flushTimer = setInterval(() => {
-            if (isAppForeground()) flushUsageTimeToServer();
-        }, 25000);
+    function showToast(msg) {
+        const el = document.getElementById('toastPill');
+        el.textContent = msg;
+        el.style.display = 'block';
+        clearTimeout(el._t);
+        el._t = setTimeout(() => { el.style.display = 'none'; }, 2400);
     }
 
     /* ================= HELPERS ================= */
-    let toastTimer;
-    function showToast(msg) {
-        const t = document.getElementById('toast');
-        if (!t) return;
-        t.textContent = msg;
-        t.classList.add('show');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
-    }
-
-    function getFreshSenderInfo(sender) {
-        const freshUser = UserCache.get(String(sender.id));
-        if (freshUser) {
-            const fullName = [freshUser.firstName, freshUser.lastName].filter(Boolean).join(' ').trim();
-            return {
-                id: sender.id,
-                name: fullName || sender.name || 'Foydalanuvchi',
-                avatar: freshUser.photo_url !== undefined ? freshUser.photo_url : sender.avatar
-            };
+    function formatExactTime(dateInput) {
+        if (window.LentaBackend?.formatRelativeTime) {
+            return window.LentaBackend.formatRelativeTime(dateInput);
         }
-        return sender;
+        const d = new Date(dateInput);
+        if (isNaN(d.getTime())) return '';
+        const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+        if (diffSec < 45) return 'hozir';
+        const diffMin = Math.floor(diffSec / 60);
+        if (diffMin < 60) return diffMin + ' daq';
+        const diffHour = Math.floor(diffMin / 60);
+        if (diffHour < 24) return diffHour + ' soat';
+        const diffDay = Math.floor(diffHour / 24);
+        if (diffDay < 7) return diffDay + ' kun';
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        return `${dd}.${mm}`;
     }
 
-    function isUserVerified(uid) {
-        if (!uid) return false;
-        const u = UserCache.get(String(uid));
-        return Boolean(u && (u.verified || u.isVerified));
+    function escapeHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[m]));
     }
-
-    function getInlineVerifiedBadge(uid) {
-        return isUserVerified(uid) ? VERIFIED_BADGE_SM_SVG : '';
-    }
-
-    function formatExactTime(dateInput){
-        const d = new Date(dateInput); if (isNaN(d.getTime())) return '';
-        const diffSec = Math.floor((new Date() - d) / 1000);
-        if (diffSec < 5) return 'hozir';
-        if (diffSec < 60) return diffSec + ' soniya oldin';
-        const diffMin = Math.floor(diffSec / 60); if (diffMin < 60) return diffMin + ' daqiqa';
-        const diffHour = Math.floor(diffMin / 60); if (diffHour < 24) return diffHour + ' soat';
-        const diffDay = Math.floor(diffHour / 24); if (diffDay < 7) return diffDay + ' kun';
-        const dd = String(d.getDate()).padStart(2,'0'), mm = String(d.getMonth()+1).padStart(2,'0'); return `${dd}.${mm}`;
-    }
-
-    function escapeHtml(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
     const COMMENT_REPLY_SVG = `<svg viewBox="0 0 24 24" class="icon-reply"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`;
 
@@ -553,7 +514,18 @@
         reply: "izohingizga javob yozdi"
     };
 
-    function findCommentById(list, id){
+    
+    /* ================= PREVIEW MATNI (Firestore + Local fallback) ================= */
+    function getLocalPostById(id) {
+        const primary = safeLocal.getJSON(POST_STORE_KEY, []);
+        const foundPrimary = Array.isArray(primary) ? primary.find(p => String(p.id) === String(id)) : null;
+        if (foundPrimary) return foundPrimary;
+
+        const legacy = safeLocal.getJSON(LEGACY_POST_STORE_KEY, []);
+        return Array.isArray(legacy) ? (legacy.find(p => String(p.id) === String(id)) || null) : null;
+    }
+
+    function findCommentById(list, id) {
         for (const c of (list || [])) {
             if (String(c.id) === String(id)) return c;
             const r = findCommentById(c.replies, id);
@@ -562,11 +534,16 @@
         return null;
     }
 
-    function getPreviewText(n){
+    function getPreviewText(n) {
+        if (n.previewText) return n.previewText;
         if (!n.postId) return '';
-        const post = PostCache.get(n.postId);
+        const post = getLocalPostById(n.postId);
         if (!post) return '';
         if (n.type === 'like') {
+            if (n.commentId) {
+                const c = findCommentById(post.comments, n.commentId);
+                if (c?.text) return c.text;
+            }
             if (post.text) return post.text;
             if (post.type === 'image') return '📷 Rasm';
             if (post.type === 'video') return '🎥 Video';
@@ -579,210 +556,139 @@
         return '';
     }
 
-    /* ================= LAZY LOADING & REAL-TIME SYNC STORE ================= */
-    const NotifStore = {
-        _items: [],
-        _lastDoc: null,
-        _hasMore: true,
-        _isLoading: false,
-        _isLoaded: false,
-
-        initSkeleton() {
-            const loader = document.getElementById('notifLoader');
-            loader.innerHTML = Array(4).fill(`
-                <div class="sk-row">
-                    <div class="sk-av sk-shimmer"></div>
-                    <div class="sk-col">
-                        <div class="sk-l1 sk-shimmer"></div>
-                        <div class="sk-l2 sk-shimmer"></div>
-                    </div>
-                </div>
-            `).join('');
+    /* ================= NOTIFICATION STORE (Firestore + LocalStorage sinxron) ================= */
+    const LocalStore = {
+        load: () => {
+            const data = safeLocal.getJSON(NOTIF_KEY, []);
+            return Array.isArray(data) ? data : [];
         },
-
-        async loadInitial() {
-            if (!currentUser || this._isLoading) return;
-            this._isLoading = true;
-            const loader = document.getElementById('notifLoader');
-            loader.classList.add('active');
-
-            try {
-                const q = query(
-                    collection(db, NOTIFS_COLLECTION),
-                    where("recipientId", "==", String(currentUser.userId)),
-                    orderBy("createdAt", "desc"),
-                    limit(NOTIF_BATCH_SIZE)
-                );
-                const snap = await getDocs(q);
-                const batch = [];
-                snap.forEach(d => batch.push({ id: d.id, ...d.data() }));
-
-                this._items = batch;
-                this._lastDoc = snap.docs[snap.docs.length - 1] || null;
-                this._hasMore = snap.docs.length === NOTIF_BATCH_SIZE;
-                this._isLoaded = true;
-
-                await this._prefetchDependencies(batch);
-                renderNotifications();
-            } catch (err) {
-                console.error("Bildirishnomalarni yuklash xatosi:", err);
-                this._isLoaded = true;
-                this._hasMore = false;
-                renderNotifications();
-            } finally {
-                this._isLoading = false;
-                if (!this._hasMore) loader.classList.remove('active');
-            }
-        },
-
-        async loadNextPage() {
-            if (!currentUser || this._isLoading || !this._hasMore || !this._lastDoc) return;
-            this._isLoading = true;
-
-            try {
-                const q = query(
-                    collection(db, NOTIFS_COLLECTION),
-                    where("recipientId", "==", String(currentUser.userId)),
-                    orderBy("createdAt", "desc"),
-                    startAfter(this._lastDoc),
-                    limit(NOTIF_BATCH_SIZE)
-                );
-                const snap = await getDocs(q);
-                const batch = [];
-                snap.forEach(d => batch.push({ id: d.id, ...d.data() }));
-
-                this._items.push(...batch);
-                this._lastDoc = snap.docs[snap.docs.length - 1] || this._lastDoc;
-                this._hasMore = snap.docs.length === NOTIF_BATCH_SIZE;
-
-                if (batch.length > 0) {
-                    await this._prefetchDependencies(batch);
-                    renderNotifications();
-                }
-            } catch (err) {
-                console.error("Keyingi sahifa xatosi:", err);
-            } finally {
-                this._isLoading = false;
-                if (!this._hasMore) {
-                    document.getElementById('notifLoader').classList.remove('active');
-                }
-            }
-        },
-
-        async _prefetchDependencies(items) {
-            const senderIds = items.map(n => n.senderId).filter(Boolean);
-            const postIds = items.map(n => n.postId).filter(Boolean);
-            await Promise.all([
-                UserCache.prefetch(senderIds),
-                PostCache.prefetch(postIds)
-            ]);
-        },
-
-        listenRealtimeSync() {
-            if (!currentUser) return;
-            const uid = String(currentUser.userId);
-
-            // Yangi bildirishnomalar kelganda yoki index.html dan o'zgarganda jonli sinxronlash
-            const latestQ = query(
-                collection(db, NOTIFS_COLLECTION),
-                where("recipientId", "==", uid),
-                orderBy("createdAt", "desc"),
-                limit(NOTIF_BATCH_SIZE)
-            );
-
-            onSnapshot(latestQ, async (snap) => {
-                if (!this._isLoaded) return;
-                const freshTop = [];
-                snap.forEach(d => freshTop.push({ id: d.id, ...d.data() }));
-
-                const freshIds = new Set(freshTop.map(x => x.id));
-                const olderItems = this._items.filter(x => !freshIds.has(x.id));
-                this._items = [...freshTop, ...olderItems];
-
-                await this._prefetchDependencies(freshTop);
-                renderNotifications();
-            }, () => {});
-
-            // O'qilmagan bildirishnomalar soni (index.html bilan sinxron badge)
-            const unreadQ = query(
-                collection(db, NOTIFS_COLLECTION),
-                where("recipientId", "==", uid),
-                where("isRead", "==", false),
-                limit(50)
-            );
-
-            onSnapshot(unreadQ, (snap) => {
-                updateNotificationBadge(snap.size);
-            }, () => {});
+        save: (data) => {
+            safeLocal.setJSON(NOTIF_KEY, data);
+            window.dispatchEvent(new Event('luz_notifs_updated'));
         }
     };
 
-    function buildGroups(myNotifs){
-        const sorted = myNotifs.slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    function getMergedNotifications() {
+        const uid = String(currentUser?.userId || currentUser?.id || '');
+        const localMine = LocalStore.load()
+            .filter(n => String(n.recipientId) === uid)
+            .map(n => ({
+                ...n,
+                id: String(n.id),
+                createdAtMs: n.createdAtMs || Date.parse(n.createdAt) || Date.now(),
+                isRemote: false
+            }));
+
+        const remoteIds = new Set(remoteNotifications.map(r => String(r.id)));
+        const uniqueLocal = localMine.filter(l => !remoteIds.has(String(l.id)));
+        return [...remoteNotifications, ...uniqueLocal];
+    }
+
+    function buildGroups(myNotifs) {
+        const sorted = myNotifs.slice().sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
         const map = new Map();
         const groups = [];
 
         sorted.forEach(n => {
-            const rawSender = { id: n.senderId, name: n.senderName, avatar: n.senderAvatar };
+            const rawSender = {
+                id: n.senderId,
+                name: n.senderName,
+                avatar: n.senderAvatar,
+                verified: n.senderVerified
+            };
             const sender = getFreshSenderInfo(rawSender);
 
             if (n.type === 'like' || n.type === 'follow') {
-                const key = n.type === 'like' ? 'like::' + String(n.postId) : 'follow';
+                const targetSuffix = n.commentId ? `c_${n.commentId}` : `p_${n.postId}`;
+                const key = n.type === 'like' ? `like::${targetSuffix}` : 'follow';
                 let g = map.get(key);
                 if (!g) {
-                    g = { type: n.type, first: n, ids: [], senders: [], latest: n.createdAt, unread: false };
+                    g = {
+                        type: n.type,
+                        first: n,
+                        ids: [],
+                        senders: [],
+                        latestMs: n.createdAtMs || Date.now(),
+                        unread: false
+                    };
                     map.set(key, g);
                     groups.push(g);
                 }
                 g.ids.push(n.id);
                 if (!n.isRead) g.unread = true;
-                if (!g.senders.some(s => String(s.id) === String(sender.id))) g.senders.push(sender);
+                if ((n.createdAtMs || 0) > g.latestMs) g.latestMs = n.createdAtMs;
+                if (!g.senders.some(s => String(s.id) === String(sender.id))) {
+                    g.senders.push(sender);
+                }
             } else {
-                groups.push({ type: n.type, first: n, ids: [n.id], senders: [sender], latest: n.createdAt, unread: !n.isRead });
+                groups.push({
+                    type: n.type,
+                    first: n,
+                    ids: [n.id],
+                    senders: [sender],
+                    latestMs: n.createdAtMs || Date.now(),
+                    unread: !n.isRead
+                });
             }
         });
         return groups;
     }
 
-    function buildAvatarsHtml(senders){
+    function buildAvatarsHtml(senders) {
         return senders.slice(0, 3).map(s => {
-            const init = escapeHtml((s.name || 'F').trim().charAt(0).toUpperCase());
+            const init = (s.name || 'F').trim().charAt(0).toUpperCase();
             return s.avatar
-                ? `<img class="notif-avatar" src="${escapeHtml(s.avatar)}" alt="" loading="lazy">`
-                : `<div class="notif-avatar-initial">${init}</div>`;
+                ? `<img class="notif-avatar" src="${escapeHtml(s.avatar)}" alt="">`
+                : `<div class="notif-avatar-initial">${escapeHtml(init)}</div>`;
         }).join('');
+    }
+
+    function renderSkeletons() {
+        const list = document.getElementById('notifList');
+        const emptyState = document.getElementById('emptyState');
+        emptyState.style.display = 'none';
+        list.innerHTML = Array.from({ length: 5 }).map(() => `
+            <div class="skeleton-row">
+                <div class="skeleton-box" style="width:50px;height:50px;border-radius:50%;flex-shrink:0"></div>
+                <div style="flex:1;display:flex;flex-direction:column;gap:8px;padding-top:4px">
+                    <div class="skeleton-box" style="width:140px;height:14px;border-radius:6px"></div>
+                    <div class="skeleton-box" style="width:85%;height:13px;border-radius:6px"></div>
+                </div>
+            </div>
+        `).join('');
     }
 
     function renderNotifications() {
         updateNavAvatar();
+        currentUser = getActiveUser();
+        const uid = String(currentUser?.userId || currentUser?.id || '');
+        if (!uid) return;
+
         const list = document.getElementById('notifList');
         const emptyState = document.getElementById('emptyState');
 
-        if (!currentUser || !currentUser.userId) {
-            list.innerHTML = '';
-            emptyState.style.display = 'flex';
+        if (isInitialNotifsLoading) {
+            renderSkeletons();
             return;
         }
 
-        const myNotifs = NotifStore._items;
+        const myNotifs = getMergedNotifications();
         list.innerHTML = '';
 
         if (myNotifs.length === 0) {
             emptyState.style.display = 'flex';
         } else {
             emptyState.style.display = 'none';
-            const fragment = document.createDocumentFragment();
-
             buildGroups(myNotifs).forEach(g => {
                 const n = g.first;
                 const topSender = g.senders[0];
                 const othersCount = g.senders.length - 1;
                 const item = document.createElement('div');
                 item.className = `notif-item ${g.unread ? 'unread' : ''}`;
-                
+
                 const actionText = TEXT_MAP[g.type] || '';
                 const preview = getPreviewText(n);
-                
+
                 item.innerHTML = `
                     <div class="notif-avatar-wrap">
                         <div class="notif-avatars">${buildAvatarsHtml(g.senders)}</div>
@@ -791,44 +697,131 @@
                     <div class="notif-body">
                         <div class="notif-top-line">
                             <span class="notif-sender-name">${escapeHtml(topSender.name)}</span>
-                            ${getInlineVerifiedBadge(topSender.id)}
+                            ${getInlineVerifiedBadge(topSender.id, topSender.verified)}
                             ${othersCount > 0 ? `<span class="notif-others">va yana ${othersCount} kishi</span>` : ''}
-                            <span class="notif-time">${escapeHtml(formatExactTime(g.latest))}</span>
+                            <span class="notif-time live-time" data-timestamp="${g.latestMs}">${escapeHtml(formatExactTime(g.latestMs))}</span>
                         </div>
-                        ${actionText ? `<div class="notif-action-text">${escapeHtml(actionText)}</div>` : ''}
+                        ${actionText ? `<div class="notif-action-text">${actionText}</div>` : ''}
                         ${preview ? `<div class="notif-preview">${escapeHtml(preview)}</div>` : ''}
                     </div>
                 `;
-                
+
                 item.addEventListener('click', async () => {
+                    haptic('light');
                     if (g.unread) {
-                        item.classList.remove('unread');
-                        NotifStore._items.forEach(x => { if (g.ids.includes(x.id)) x.isRead = true; });
-                        const batch = writeBatch(db);
-                        g.ids.forEach(id => batch.update(doc(db, NOTIFS_COLLECTION, String(id)), { isRead: true }));
-                        batch.commit().catch(() => {});
+                        // Avval lokal holatni darhol yangilash
+                        const notifs = LocalStore.load();
+                        let changed = false;
+                        notifs.forEach(x => {
+                            if (g.ids.includes(String(x.id)) && !x.isRead) {
+                                x.isRead = true;
+                                changed = true;
+                            }
+                        });
+                        if (changed) LocalStore.save(notifs);
+
+                        remoteNotifications = remoteNotifications.map(r =>
+                            g.ids.includes(String(r.id)) ? { ...r, isRead: true } : r
+                        );
+                        updateNotificationBadgeLocal();
+
+                        if (window.LentaBackend?.isReady()) {
+                            await window.LentaBackend.markNotificationsRead(g.ids).catch(() => {});
+                        }
                     }
-                    
-                    await flushUsageTimeToServer();
+
                     if (g.type === 'follow') {
-                        if (g.senders.length === 1) window.location.href = `profil.html?id=${encodeURIComponent(n.senderId)}`;
+                        if (g.senders.length === 1) {
+                            window.location.href = `profil.html?uid=${encodeURIComponent(n.senderId)}`;
+                        }
                     } else if (n.postId) {
-                        let targetUrl = `index.html?post=${encodeURIComponent(n.postId)}`;
-                        if (n.commentId) targetUrl += `&comment=${encodeURIComponent(n.commentId)}`;
-                        window.location.href = targetUrl;
+                        const url = new URL('index.html', window.location.href);
+                        url.searchParams.set('post', String(n.postId));
+                        if (n.commentId) {
+                            url.searchParams.set('comment', String(n.commentId));
+                        }
+                        window.location.href = url.toString();
                     }
                 });
-                
-                fragment.appendChild(item);
-            });
 
-            list.appendChild(fragment);
+                list.appendChild(item);
+            });
         }
+        updateNotificationBadgeLocal();
     }
 
-    function updateNotificationBadge(unreadCount) {
+    /* ================= ACTIONS ================= */
+    document.getElementById('markReadBtn').addEventListener('click', async () => {
+        haptic('light');
+        const uid = String(currentUser?.userId || currentUser?.id || '');
+        if (!uid) return;
+
+        const allMerged = getMergedNotifications();
+        const unreadIds = allMerged.filter(n => !n.isRead).map(n => n.id);
+        if (!unreadIds.length) {
+            showToast("Barcha xabarlar o'qilgan");
+            return;
+        }
+
+        const localNotifs = LocalStore.load();
+        let changed = false;
+        localNotifs.forEach(n => {
+            if (String(n.recipientId) === uid && !n.isRead) {
+                n.isRead = true;
+                changed = true;
+            }
+        });
+        if (changed) LocalStore.save(localNotifs);
+
+        remoteNotifications = remoteNotifications.map(r => ({ ...r, isRead: true }));
+        renderNotifications();
+        showToast("Barchasi o'qilgan deb belgilandi");
+
+        if (window.LentaBackend?.isReady()) {
+            await window.LentaBackend.markNotificationsRead(unreadIds).catch(() => {
+                showToast("Serverda saqlashda xatolik");
+            });
+        }
+    });
+
+    const clearOverlay = document.getElementById('clearConfirmOverlay');
+    document.getElementById('clearBtn').addEventListener('click', () => {
+        haptic('light');
+        if (!getMergedNotifications().length) return;
+        clearOverlay.style.display = 'flex';
+    });
+
+    document.getElementById('cancelClearBtn').addEventListener('click', () => {
+        clearOverlay.style.display = 'none';
+    });
+    clearOverlay.addEventListener('click', () => {
+        clearOverlay.style.display = 'none';
+    });
+
+    document.getElementById('confirmClearBtn').addEventListener('click', async () => {
+        haptic('medium');
+        clearOverlay.style.display = 'none';
+        const uid = String(currentUser?.userId || currentUser?.id || '');
+        if (!uid) return;
+
+        const filteredLocal = LocalStore.load().filter(n => String(n.recipientId) !== uid);
+        LocalStore.save(filteredLocal);
+        remoteNotifications = [];
+        renderNotifications();
+        showToast("Bildirishnomalar tozalandi");
+
+        if (window.LentaBackend?.isReady()) {
+            await window.LentaBackend.clearUserNotifications(uid).catch(() => {
+                showToast("Serverdan o'chirishda xatolik");
+            });
+        }
+    });
+
+    /* ================= REALTIME SYNCING ================= */
+    function updateNotificationBadgeLocal() {
         const btn = document.getElementById('navNotifBtn');
         if (!btn) return;
+        const unreadCount = getMergedNotifications().filter(n => !n.isRead).length;
         let badge = document.getElementById('notifBadge');
         if (unreadCount > 0) {
             if (!badge) {
@@ -837,100 +830,77 @@
                 badge.className = 'nav-badge';
                 btn.appendChild(badge);
             }
-            badge.textContent = unreadCount > 49 ? '50+' : unreadCount;
+            badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
         } else if (badge) {
             badge.remove();
         }
     }
 
-    /* ================= LAZY SCROLL OBSERVER ================= */
-    function initLazyNotifObserver() {
-        const loader = document.getElementById('notifLoader');
-        const io = new IntersectionObserver((entries) => {
-            if (entries[0]?.isIntersecting && !NotifStore._isLoading && NotifStore._hasMore) {
-                NotifStore.loadNextPage();
+    async function startRealtimeNotifications() {
+        if (!window.LentaBackend?.isReady()) {
+            isInitialNotifsLoading = false;
+            renderNotifications();
+            return;
+        }
+
+        currentUser = window.LentaBackend.resolveCurrentUser(tg);
+        await window.LentaBackend.syncUser(currentUser).catch(() => {});
+
+        if (typeof unsubNotifsListener === 'function') unsubNotifsListener();
+        unsubNotifsListener = window.LentaBackend.subscribeNotifications(
+            currentUser.id,
+            80,
+            (items) => {
+                remoteNotifications = items;
+                isInitialNotifsLoading = false;
+                renderNotifications();
+            },
+            () => {
+                isInitialNotifsLoading = false;
+                renderNotifications();
+                showToast("Bildirishnomalarni yuklashda xatolik");
             }
-        }, { rootMargin: '150px', threshold: 0.05 });
-        io.observe(loader);
+        );
     }
 
-    
-    /* ================= ACTIONS (BARCHASINI O'QISH / O'CHIRISH) ================= */
-    document.getElementById('markReadBtn').addEventListener('click', async () => {
-        if (!currentUser) return;
-        const uid = String(currentUser.userId);
-        try {
-            const q = query(
-                collection(db, NOTIFS_COLLECTION),
-                where("recipientId", "==", uid),
-                where("isRead", "==", false)
-            );
-            const snap = await getDocs(q);
-            if (snap.empty) {
-                showToast("O'qilmagan xabarlar yo'q");
-                return;
-            }
-            const batch = writeBatch(db);
-            snap.forEach(d => batch.update(d.ref, { isRead: true }));
-            await batch.commit();
+    setInterval(() => {
+        document.querySelectorAll('.live-time[data-timestamp]').forEach(el => {
+            const ts = Number(el.getAttribute('data-timestamp'));
+            if (ts) el.textContent = formatExactTime(ts);
+        });
+    }, 30000);
 
-            NotifStore._items.forEach(n => { n.isRead = true; });
+    window.addEventListener('pageshow', renderNotifications);
+    window.addEventListener('focus', renderNotifications);
+    window.addEventListener('storage', (e) => {
+        if (
+            e.key === NOTIF_KEY ||
+            e.key === POST_STORE_KEY ||
+            e.key === LEGACY_POST_STORE_KEY ||
+            e.key === VERIFIED_KEY ||
+            e.key === 'lenta_users_v1' ||
+            e.key === 'luz_users' ||
+            e.key === 'luz_current_user'
+        ) {
             renderNotifications();
-            showToast("Barchasi o'qilgan deb belgilandi");
-        } catch {
-            showToast("Xatolik yuz berdi");
         }
     });
+    window.addEventListener('luz_notifs_updated', renderNotifications);
+    window.addEventListener('beforeunload', () => {
+        if (typeof unsubNotifsListener === 'function') unsubNotifsListener();
+    });
 
-    const sheetOverlay = document.getElementById('sheetOverlay');
-    const actionSheet = document.getElementById('actionSheet');
-    function closeSheet() {
-        sheetOverlay.classList.remove('show');
-        actionSheet.classList.remove('show');
+    renderNotifications();
+
+    if (window.LentaBackend) {
+        startRealtimeNotifications();
+    } else {
+        window.addEventListener('lenta-firebase-ready', startRealtimeNotifications, { once: true });
+        window.addEventListener('lenta-firebase-error', () => {
+            isInitialNotifsLoading = false;
+            renderNotifications();
+        }, { once: true });
     }
-    sheetOverlay.addEventListener('click', closeSheet);
-    document.getElementById('sheetCancelBtn').addEventListener('click', closeSheet);
-
-    document.getElementById('clearBtn').addEventListener('click', () => {
-        if (!currentUser || NotifStore._items.length === 0) return;
-        sheetOverlay.classList.add('show');
-        actionSheet.classList.add('show');
-    });
-
-    document.getElementById('confirmClearBtn').addEventListener('click', async () => {
-        closeSheet();
-        if (!currentUser) return;
-        const uid = String(currentUser.userId);
-        try {
-            const q = query(collection(db, NOTIFS_COLLECTION), where("recipientId", "==", uid));
-            const snap = await getDocs(q);
-            if (!snap.empty) {
-                const batch = writeBatch(db);
-                snap.forEach(d => batch.delete(d.ref));
-                await batch.commit();
-            }
-            NotifStore._items = [];
-            NotifStore._hasMore = false;
-            renderNotifications();
-            showToast("Barcha bildirishnomalar o'chirildi");
-        } catch {
-            showToast("O'chirishda xatolik yuz berdi");
-        }
-    });
-
-    /* ================= BOOTSTRAP ================= */
-    (async function bootstrap() {
-        NotifStore.initSkeleton();
-        await initSessionFromServer();
-        if (currentUser) {
-            await NotifStore.loadInitial();
-            NotifStore.listenRealtimeSync();
-            initLazyNotifObserver();
-        } else {
-            document.getElementById('notifLoader').classList.remove('active');
-            document.getElementById('emptyState').style.display = 'flex';
-        }
-    })();
 </script>
 </body>
 </html>
