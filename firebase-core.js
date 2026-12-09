@@ -572,6 +572,7 @@ const backend = {
     }
   },
 
+  
   // Bildirishnomani post/izoh egasiga yuborish (o‘ziga o‘zi yubormaydi)
   async sendNotification({ recipientId, actor, type, postId, commentId = null, previewText = '' }) {
     if (!db || !recipientId || !actor?.id) return;
@@ -606,4 +607,196 @@ const backend = {
       if (!postSnap.exists()) {
         throw new Error('Post topilmadi yoki o‘chirilgan');
       }
-      if (!postOwnerId) postOwnerId = postSnap.d
+      if (!postOwnerId) postOwnerId = postSnap.data().authorId;
+      const currentComments = Math.max(0, Number(postSnap.data().commentsCount || 0));
+
+      tx.set(commentRef, {
+        postId: String(postId),
+        parentCommentId: parentCommentId ? String(parentCommentId) : null,
+        authorId: String(user.id),
+        author: user.name,
+        handle: user.handle,
+        photoUrl: user.photoUrl || '',
+        initials: extractInitials(user.name),
+        authorVerified: Boolean(verifiedUser?.verified),
+        text,
+        likesCount: 0,
+        likedBy: [],
+        savedBy: [],
+        createdAt: serverTimestamp()
+      });
+
+      tx.update(postRef, {
+        commentsCount: currentComments + 1
+      });
+    });
+
+    if (postOwnerId && String(postOwnerId) !== String(user.id)) {
+      await this.sendNotification({
+        recipientId: postOwnerId,
+        actor: user,
+        type: 'reply',
+        postId,
+        commentId: commentRef.id,
+        previewText: text
+      }).catch(err => console.warn('[Notification Error]:', err));
+    }
+
+    return commentRef.id;
+  },
+
+  // Atomik Like tranzaksiyasi (likedBy va likesCount 100% mos keladi)
+  async toggleLikeAtomic(colName, docId, user, desiredLiked, notificationMeta = null) {
+    if (!db) throw new Error('Firebase ulanmagan');
+    const ref = doc(db, colName, String(docId));
+    const uid = String(user.id);
+    let finalLiked = desiredLiked;
+    let finalLikesCount = 0;
+
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error('Element topilmadi');
+      const data = snap.data();
+      const set = new Set((Array.isArray(data.likedBy) ? data.likedBy : []).map(String));
+
+      if (desiredLiked) set.add(uid);
+      else set.delete(uid);
+
+      const nextArr = Array.from(set);
+      finalLiked = set.has(uid);
+      finalLikesCount = nextArr.length;
+
+      tx.update(ref, {
+        likedBy: nextArr,
+        likesCount: finalLikesCount
+      });
+    });
+
+    if (finalLiked && notificationMeta?.recipientId && String(notificationMeta.recipientId) !== uid) {
+      await this.sendNotification({
+        recipientId: notificationMeta.recipientId,
+        actor: user,
+        type: 'like',
+        postId: notificationMeta.postId,
+        commentId: notificationMeta.commentId || null,
+        previewText: notificationMeta.previewText || ''
+      }).catch(err => console.warn('[Like Notification Error]:', err));
+    }
+
+    return { liked: finalLiked, likesCount: finalLikesCount };
+  },
+
+  // Atomik Save tranzaksiyasi
+  async toggleSaveAtomic(colName, docId, userId, desiredSaved) {
+    if (!db) throw new Error('Firebase ulanmagan');
+    const ref = doc(db, colName, String(docId));
+    const uid = String(userId);
+    let finalSaved = desiredSaved;
+
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error('Element topilmadi');
+      const data = snap.data();
+      const set = new Set((Array.isArray(data.savedBy) ? data.savedBy : []).map(String));
+
+      if (desiredSaved) set.add(uid);
+      else set.delete(uid);
+
+      const nextArr = Array.from(set);
+      finalSaved = set.has(uid);
+      tx.update(ref, { savedBy: nextArr });
+    });
+
+    return { saved: finalSaved };
+  },
+
+  // Postni barcha izohlari va views yozuvlari bilan (500+ limitga chidamli) o‘chirish
+  async deletePostCascade(postId, authorId) {
+    if (!db) throw new Error('Firebase ulanmagan');
+    const pid = String(postId);
+
+    const [commentsSnap, viewsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'comments'), where('postId', '==', pid))),
+      getDocs(query(collection(db, 'views'), where('postId', '==', pid)))
+    ]);
+
+    const allRefsToDelete = [
+      doc(db, 'posts', pid),
+      ...commentsSnap.docs.map(d => d.ref),
+      ...viewsSnap.docs.map(d => d.ref)
+    ];
+
+    await deleteRefsInChunks(db, allRefsToDelete, 450);
+
+    if (authorId && String(authorId) !== 'tg_local_user') {
+      const userRef = doc(db, 'users', String(authorId));
+      await runTransaction(db, async (tx) => {
+        const uSnap = await tx.get(userRef);
+        if (!uSnap.exists()) return;
+        const curr = Math.max(0, Number(uSnap.data().postsCount || 0));
+        tx.update(userRef, { postsCount: Math.max(0, curr - 1) });
+      });
+    }
+  },
+
+  // Izoh va uning barcha avlod javoblarini rekursiv o‘chirish + commentsCount ni atomik yangilash
+  async deleteCommentCascade(postId, commentId) {
+    if (!db) throw new Error('Firebase ulanmagan');
+    const pid = String(postId);
+    const targetId = String(commentId);
+
+    const allCommentsSnap = await getDocs(
+      query(collection(db, 'comments'), where('postId', '==', pid))
+    );
+
+    const childrenByParent = new Map();
+    const refsById = new Map();
+
+    allCommentsSnap.docs.forEach(d => {
+      refsById.set(d.id, d.ref);
+      const pId = d.data().parentCommentId ? String(d.data().parentCommentId) : null;
+      if (pId) {
+        if (!childrenByParent.has(pId)) childrenByParent.set(pId, []);
+        childrenByParent.get(pId).push(d.id);
+      }
+    });
+
+    // BFS orqali barcha chuqurlikdagi javoblarni yig‘ish
+    const toDeleteIds = [];
+    const queue = [targetId];
+    while (queue.length > 0) {
+      const curr = queue.shift();
+      toDeleteIds.push(curr);
+      const kids = childrenByParent.get(curr) || [];
+      kids.forEach(k => queue.push(k));
+    }
+
+    const refsToDelete = toDeleteIds
+      .map(id => refsById.get(id) || doc(db, 'comments', id));
+
+    await deleteRefsInChunks(db, refsToDelete, 450);
+
+    const postRef = doc(db, 'posts', pid);
+    await runTransaction(db, async (tx) => {
+      const pSnap = await tx.get(postRef);
+      if (!pSnap.exists()) return;
+      const curr = Math.max(0, Number(pSnap.data().commentsCount || 0));
+      tx.update(postRef, { commentsCount: Math.max(0, curr - refsToDelete.length) });
+    });
+  },
+
+  async updateText(colName, docId, text) {
+    if (!db) throw new Error('Firebase ulanmagan');
+    await updateDoc(doc(db, colName, String(docId)), {
+      text,
+      editedAt: serverTimestamp()
+    });
+  }
+};
+
+window.LentaBackend = backend;
+if (initError) {
+  window.dispatchEvent(new CustomEvent('lenta-firebase-error', { detail: initError }));
+} else {
+  window.dispatchEvent(new Event('lenta-firebase-ready'));
+}
