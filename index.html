@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="uz" class="dark">
 <head>
@@ -142,7 +143,7 @@
         </button>
       </div>
 
-      <!-- ZAMONAVIY IZOH YOZISH PANELI (Navigatsiya yashirilgani uchun ortiqcha 68px olib tashlandi) -->
+      <!-- ZAMONAVIY IZOH YOZISH PANELI -->
       <div class="fixed left-0 right-0 bottom-0 z-30 bg-gradient-to-t from-black via-black/95 to-transparent px-4 pt-3" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);">
         <div class="max-w-lg mx-auto flex items-end gap-2.5">
           <div id="commentBoxAvatar" class="w-8 h-8 rounded-full bg-zinc-800 border border-white/10 flex items-center justify-center text-xs font-bold text-white shrink-0 mb-1.5 overflow-hidden"></div>
@@ -345,6 +346,7 @@
     </div>
   </div>
 
+  
   <!-- L.uz PROFESSIONAL ADMIN DASHBOARD -->
   <div id="adminModal" class="fixed inset-0 z-50 hidden bg-black overflow-y-auto font-sf-display">
     <div class="sticky top-0 z-30 glass-bar pt-[70px] border-b border-white/[0.07]">
@@ -502,7 +504,6 @@
   <!-- YAGONA FIREBASE CORE MODULI -->
   <script type="module" src="firebase-core.js"></script>
 
-  
   <script>
     const tg = window.Telegram?.WebApp;
     if (tg) {
@@ -517,6 +518,9 @@
     function haptic(type = 'light') {
       try { tg?.HapticFeedback?.impactOccurred(type); } catch (e) {}
     }
+
+    const NOTIF_PREFIX = 'lenta_notifications_user_';
+    const NOTIF_EVENT = 'lenta_notifs_updated';
 
     // Xavfsiz Storage yordamchisi (firebase-core yuklanmasidan oldin ham xavfsiz ishlaydi)
     const fallbackMem = new Map();
@@ -601,22 +605,40 @@
       `;
     }
 
+    function saveUserDirectory(user, preserveVerified = false) {
+      if (!user || !user.id) return;
+      const dir = store.getJSON('lenta_users_v1', {});
+      const prev = dir[user.id] || {};
+      dir[user.id] = {
+        ...prev,
+        ...user,
+        verified: (preserveVerified && typeof prev.verified === 'boolean')
+          ? prev.verified
+          : Boolean(user.verified)
+      };
+      store.setJSON('lenta_users_v1', dir);
+    }
+
     function getCurrentUser() {
+      const dir = store.getJSON('lenta_users_v1', {});
       const u = tg?.initDataUnsafe?.user;
       if (u && u.id) {
+        const id = String(u.id);
+        const prev = dir[id] || {};
         const name = [u.first_name, u.last_name].filter(Boolean).join(' ').trim() || 'Foydalanuvchi';
         const userObj = {
-          id: String(u.id),
+          id,
           name,
           firstName: u.first_name || name.split(' ')[0],
-          handle: u.username ? `@${u.username}` : `@id${u.id}`,
+          handle: u.username ? `@${u.username}` : `@id${id}`,
           photoUrl: u.photo_url || '',
           initials: safeExtractInitials(name),
-          verified: false
+          verified: typeof prev.verified === 'boolean' ? prev.verified : false
         };
-        saveUserDirectory(userObj);
+        saveUserDirectory(userObj, true);
         return userObj;
       }
+      const prevLocal = dir['tg_local_user'] || {};
       const fallback = {
         id: 'tg_local_user',
         name: 'Foydalanuvchi',
@@ -624,16 +646,10 @@
         handle: '@user',
         photoUrl: '',
         initials: 'U',
-        verified: false
+        verified: typeof prevLocal.verified === 'boolean' ? prevLocal.verified : false
       };
-      saveUserDirectory(fallback);
+      saveUserDirectory(fallback, true);
       return fallback;
-    }
-
-    function saveUserDirectory(user) {
-      const dir = store.getJSON('lenta_users_v1', {});
-      dir[user.id] = { ...(dir[user.id] || {}), ...user };
-      store.setJSON('lenta_users_v1', dir);
     }
 
     // Foydalanuvchining verified holatini har doim asosiy manbadan aniqlash
@@ -742,13 +758,59 @@
     }
 
     
+    // =========================================================================
+    // BILDIRISHNOMALAR VA O‘QILMAGANLAR NISHONI (notification.html bilan sinxron)
+    // =========================================================================
+    function getNotifStorageKey(uid = currentUser?.id) {
+      return uid ? `${NOTIF_PREFIX}${uid}` : '';
+    }
+
+    function getUnreadNotifCount() {
+      const key = getNotifStorageKey();
+      if (!key) return 0;
+      const list = store.getJSON(key, []);
+      if (!Array.isArray(list)) return 0;
+      return list.filter(
+        n => n && (!n.recipientId || String(n.recipientId) === String(currentUser.id)) && !n.isRead
+      ).length;
+    }
+
     // Bildirishnomani faqat boshqa foydalanuvchi post/izohiga reaksiya bo‘lganda yuborish
     function pushLocalNotificationForRecipient(recipientId, item) {
       if (!recipientId || String(recipientId) === String(currentUser.id)) return;
-      const key = `lenta_notifications_user_${recipientId}`;
+      const key = `${NOTIF_PREFIX}${recipientId}`;
       const list = store.getJSON(key, []);
-      list.unshift({ id: Date.now(), createdAtMs: Date.now(), ...item });
-      store.setJSON(key, list.slice(0, 50));
+      const safeList = Array.isArray(list) ? list : [];
+      const nowMs = Date.now();
+      safeList.unshift({
+        id: `${nowMs}_${Math.random().toString(36).slice(2, 7)}`,
+        createdAtMs: nowMs,
+        recipientId: String(recipientId),
+        isRead: false,
+        ...item
+      });
+      store.setJSON(key, safeList.slice(0, 50));
+      window.dispatchEvent(new Event(NOTIF_EVENT));
+    }
+
+    function updateNavNotifBadge() {
+      const btn = document.getElementById('navNotifBtn');
+      if (!btn) return;
+
+      const unreadCount = getUnreadNotifCount();
+      let badge = document.getElementById('navNotifBadge');
+
+      if (unreadCount > 0) {
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.id = 'navNotifBadge';
+          badge.className = 'absolute top-1.5 left-[calc(50%+3px)] min-w-[16px] h-4 px-1 rounded-full bg-[#ff2d55] text-white text-[10px] font-bold leading-[14px] text-center border border-[#121216] pointer-events-none';
+          btn.appendChild(badge);
+        }
+        badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+      } else if (badge) {
+        badge.remove();
+      }
     }
 
     function renderAvatarHTML(user, sizeClass = 'w-10 h-10 text-xs') {
@@ -786,6 +848,11 @@
         ? `<img src="${escapeHTML(currentUser.photoUrl)}" alt="Profil" class="w-7 h-7 rounded-full object-cover ring-2 ${active === 'profile' ? 'ring-white' : 'ring-white/25'}" />`
         : `<span class="w-7 h-7 rounded-full bg-white/15 text-[11px] font-bold flex items-center justify-center ring-2 ${active === 'profile' ? 'ring-white' : 'ring-white/20'}">${escapeHTML(safeExtractInitials(currentUser.name))}</span>`;
 
+      const unreadCount = getUnreadNotifCount();
+      const notifBadgeHTML = unreadCount > 0
+        ? `<span id="navNotifBadge" class="absolute top-1.5 left-[calc(50%+3px)] min-w-[16px] h-4 px-1 rounded-full bg-[#ff2d55] text-white text-[10px] font-bold leading-[14px] text-center border border-[#121216] pointer-events-none">${unreadCount > 99 ? '99+' : unreadCount}</span>`
+        : '';
+
       nav.innerHTML = `
         <div class="h-[60px] grid grid-cols-4 items-center gap-1">
           <a href="index.html" aria-label="Asosiy" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'home' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
@@ -799,10 +866,11 @@
               <path stroke-linecap="round" d="m21 21-4.35-4.35"></path>
             </svg>
           </a>
-          <a href="notification.html" aria-label="Bildirishnomalar" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'notifications' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
+          <a id="navNotifBtn" href="notification.html" aria-label="Bildirishnomalar" class="relative flex items-center justify-center h-11 rounded-[20px] ${active === 'notifications' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
             <svg class="w-[21px] h-[21px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
             </svg>
+            ${notifBadgeHTML}
           </a>
           <a href="profil.html" aria-label="Profil" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'profile' ? 'bg-white/[0.15]' : 'hover:bg-white/[0.06]'} transition active:scale-90">
             ${profileAvatar}
@@ -846,7 +914,6 @@
         ? `event.stopPropagation(); openDetailView(${pArg})`
         : `event.stopPropagation(); openReplyModal(${pArg}, ${cArg})`;
 
-      // Ko‘rishlar soni faqat haqiqiy ko‘rsatkich mavjud bo‘lgan postlarda ko‘rsatiladi
       const viewsHTML = type === 'post'
         ? `
           <div class="flex items-center gap-1.5">
@@ -1009,7 +1076,6 @@
     }
 
     
-  
     // =========================================================================
     // DETAIL VIEW VA CHUQUR DARAXTSIMON IZOHLAR
     // =========================================================================
@@ -1081,7 +1147,6 @@
             console.warn('[View record error]:', err);
           });
 
-          // Post o‘zgarishlari va o‘chirilishini realtime kuzatish
           unsubDetailPostListener = window.LentaBackend.subscribeSinglePost(
             pid,
             currentUser.id,
@@ -1101,14 +1166,12 @@
             }
           );
 
-          // Izohlar daraxtini realtime kuzatish
           startDetailCommentsSubscription(pid);
         } catch (err) {
           isLoadingDetailComments = false;
           showToast('Post ma’lumotlarini yuklashda xatolik');
         }
       } else if (existingPost) {
-        // Mahalliy rejim ko‘rishlar hisoblagichi
         const viewedKey = `lenta_viewed_${pid}_${currentUser.id}`;
         if (!store.getJSON(viewedKey, false)) {
           store.setJSON(viewedKey, true);
@@ -1180,12 +1243,12 @@
         tg.BackButton.hide();
       }
       renderFeed();
+      updateNavNotifBadge();
       requestAnimationFrame(() => {
         window.scrollTo({ top: savedFeedScrollY, behavior: 'auto' });
       });
     }
 
-    
     // Rekursiv izohlar va javoblar daraxtini chizish (cheksiz chuqurlik)
     function renderCommentNodeHTML(node, postId, depth = 0) {
       const userObj = { name: node.author, photoUrl: node.photoUrl, initials: node.initials };
@@ -1301,6 +1364,7 @@
       }
     }
 
+    
     // =========================================================================
     // HARAKATLAR MENYUSI, TAHRIRLASH VA TASDIQLANGAN O‘CHIRISH
     // =========================================================================
@@ -1508,6 +1572,7 @@
       }
     }
 
+    
     // =========================================================================
     // IZOH VA CHUQUR JAVOB YOZISH
     // =========================================================================
@@ -1534,8 +1599,9 @@
           const target = localPosts.find(p => String(p.id) === String(post.id));
           if (!target) throw new Error('Mahalliy post topilmadi');
           const nowMs = Date.now();
+          const newCommentId = `c_${nowMs}`;
           target.comments.push({
-            id: `c_${nowMs}`,
+            id: newCommentId,
             postId: String(post.id),
             parentCommentId: null,
             authorId: currentUser.id,
@@ -1555,12 +1621,13 @@
           target.commentsCount = (target.commentsCount || 0) + 1;
           saveLocalPosts(localPosts);
           pushLocalNotificationForRecipient(post.authorId, {
-            type: 'reply',
+            type: 'comment',
             actorId: currentUser.id,
             actorName: currentUser.name,
             actorPhoto: currentUser.photoUrl,
             actorInitials: safeExtractInitials(currentUser.name),
             postId: post.id,
+            commentId: newCommentId,
             previewText: text
           });
           activeDetailPost = { ...target };
@@ -1653,8 +1720,9 @@
 
           if (!Array.isArray(parentNode.replies)) parentNode.replies = [];
           const nowMs = Date.now();
+          const newReplyId = `r_${nowMs}`;
           parentNode.replies.push({
-            id: `r_${nowMs}`,
+            id: newReplyId,
             postId: String(post.id),
             parentCommentId: String(commentId),
             replyToHandle: targetHandle,
@@ -1681,7 +1749,8 @@
             actorPhoto: currentUser.photoUrl,
             actorInitials: safeExtractInitials(currentUser.name),
             postId: post.id,
-            commentId,
+            commentId: newReplyId,
+            parentCommentId: commentId,
             previewText: text
           });
           activeDetailPost = { ...localPost };
@@ -1720,7 +1789,6 @@
       const prevLikes = Number(item.likes || 0);
       const nextLiked = !prevLiked;
 
-      // Optimistik UI yangilanish
       item.liked = nextLiked;
       item.likes = Math.max(0, prevLikes + (nextLiked ? 1 : -1));
       haptic('light');
@@ -1772,7 +1840,6 @@
           }
         }
       } catch (err) {
-        // Serverda xato bo‘lsa UI ni asl holatiga qaytarish va xabar ko‘rsatish
         item.liked = prevLiked;
         item.likes = prevLikes;
         if (activePostId) renderDetailContent(post);
@@ -1849,7 +1916,6 @@
       showToast('Havola nusxalandi');
     }
 
-    
     // =========================================================================
     // YANGI POST YARATISH (YARIM OYNA)
     // =========================================================================
@@ -2334,8 +2400,6 @@
         haptic('medium');
         closeVerifyConfirmModal();
 
-        
-    // Kesh va barcha ko‘rinishlardagi verified holatini darhol yangilash
         window.LentaBackend?.setCachedUserVerified(targetUserId, verified);
         const dir = store.getJSON('lenta_users_v1', {});
         dir[targetUserId] = { ...(dir[targetUserId] || {}), verified };
@@ -2428,6 +2492,8 @@
       document.getElementById('adminModal').classList.add('hidden');
     }
 
+    
+    
     // =========================================================================
     // SCROLL, VAQTNI AVTO-YANGILASH VA FIREBASE ULANISHI
     // =========================================================================
@@ -2451,6 +2517,16 @@
         if (ts) el.textContent = formatRelativeTime(ts);
       });
     }, 30000);
+
+    // Bildirishnoma nishonini real vaqtda yangilash
+    window.addEventListener('pageshow', updateNavNotifBadge);
+    window.addEventListener('focus', updateNavNotifBadge);
+    window.addEventListener(NOTIF_EVENT, updateNavNotifBadge);
+    window.addEventListener('storage', (e) => {
+      if (e.key === getNotifStorageKey()) {
+        updateNavNotifBadge();
+      }
+    });
 
     function autoGrow(el) {
       el.style.height = 'auto';
@@ -2515,7 +2591,12 @@
 
       try {
         const synced = await window.LentaBackend.syncUser(currentUser);
-        if (synced) currentUser = synced;
+        if (synced) {
+          currentUser = synced;
+          saveUserDirectory(synced, false);
+          document.getElementById('commentBoxAvatar').innerHTML = renderAvatarHTML(currentUser, 'w-8 h-8 text-xs');
+          renderFloatingNav('home');
+        }
       } catch (err) {
         showToast(`Profil sinxronizatsiyasi xatosi: ${err.message || 'ruxsat xatosi'}`);
       }
