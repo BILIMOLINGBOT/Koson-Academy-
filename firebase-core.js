@@ -1,13 +1,10 @@
-// ============================================================================
-// L.uz — YAGONA FIREBASE CORE MODULI (firebase-core.js)
-// Firebase SDK: 10.14.1 (Modular ES)
-// ============================================================================
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+// firebase-core.js — L.uz / Lenta yagona Firebase + Firestore + Notification moduli
+import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth,
   signInWithCustomToken,
   onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   getFirestore,
   collection,
@@ -18,116 +15,101 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  onSnapshot,
   query,
   where,
   orderBy,
   limit,
   startAfter,
-  onSnapshot,
   runTransaction,
   writeBatch,
   increment,
   serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
-// ============================================================================
-// 1. KONFIGURATSIYA VA DOIMIY QIYMATLAR
-// ============================================================================
-const firebaseConfig = {
-  apiKey: "AIzaSyD0gBUJNcrgvvntcrfKK7Ky8t6_9Qb96Io",
-  authDomain: "bilimilova-64833.firebaseapp.com",
-  projectId: "bilimilova-64833",
-  storageBucket: "bilimilova-64833.firebasestorage.app",
-  messagingSenderId: "890689414502",
-  appId: "1:890689414502:web:8141d7aab413495c0c14a7"
+// =============================================================================
+// 1. SOZLAMALAR (O‘zingizning eski firebase-core.js dagi qiymatlarni qo‘ying)
+// =============================================================================
+const FIREBASE_CONFIG = {
+  apiKey: 'YOUR_API_KEY',
+  authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
+  projectId: 'YOUR_PROJECT_ID',
+  storageBucket: 'YOUR_PROJECT_ID.appspot.com',
+  messagingSenderId: 'YOUR_SENDER_ID',
+  appId: 'YOUR_APP_ID'
 };
 
-const AUTH_ENDPOINT = "/api/auth";
-const AUTH_TIMEOUT_MS = 7000;
-const USER_CACHE_TTL_MS = 2 * 60 * 1000;
-const BATCH_CHUNK_SIZE = 400;
-
-const USERS_STORAGE_KEY = "lenta_users_v1";
-const NOTIF_STORAGE_PREFIX = "lenta_notifications_user_";
-
-const COL = {
-  USERS: "users",
-  POSTS: "posts",
-  COMMENTS: "comments",
-  LIKES: "likes",
-  SAVES: "saves",
-  VIEWS: "views",
-  NOTIFICATIONS: "notifications"
+// Kolleksiya nomlari (Firestore bilan bir xil bo‘lishi kerak)
+const COLLECTIONS = {
+  users: 'users',
+  posts: 'posts',
+  comments: 'comments',
+  notifications: 'notifications' // Agar bazangizda "luz_notifications" bo‘lsa, shu yerda almashtiring
 };
 
-const NOTIF_ALLOWED_TYPES = new Set(["like", "comment", "reply", "follow"]);
+const STORAGE_KEYS = {
+  usersDir: 'lenta_users_v1',
+  notifPrefix: 'lenta_notifications_user_'
+};
 
-// ============================================================================
-// 2. XAVFSIZ XOTIRA VA YORDAMCHI FUNKSIYALAR
-// ============================================================================
-const memStorage = new Map();
-const userCache = new Map(); // uid -> { data, fetchedAt }
+const AUTH_API_ENDPOINT = '/api/auth';
+const AUTH_TIMEOUT_MS = 5000;
+const USER_CACHE_TTL_MS = 60 * 1000;
+const BATCH_CHUNK_SIZE = 450;
+
+// =============================================================================
+// 2. XAVFSIZ STORAGE VA YORDAMCHI FUNKSIYALAR
+// =============================================================================
+const memoryFallback = new Map();
 
 const safeStorage = {
   getJSON(key, fallback = null) {
     try {
       const raw = window.localStorage.getItem(key);
-      if (raw === null) return memStorage.has(key) ? memStorage.get(key) : fallback;
+      if (raw === null) return fallback;
       const parsed = JSON.parse(raw);
-      return parsed === null || parsed === undefined ? fallback : parsed;
+      return parsed ?? fallback;
     } catch (_) {
-      return memStorage.has(key) ? memStorage.get(key) : fallback;
+      return memoryFallback.has(key) ? memoryFallback.get(key) : fallback;
     }
   },
   setJSON(key, value) {
     try {
       window.localStorage.setItem(key, JSON.stringify(value));
-      memStorage.set(key, value);
       return true;
     } catch (_) {
-      memStorage.set(key, value);
+      memoryFallback.set(key, value);
       return false;
     }
-  },
-  remove(key) {
-    memStorage.delete(key);
-    try {
-      window.localStorage.removeItem(key);
-    } catch (_) {}
   }
 };
 
-function safeKey(val) {
-  return String(val || "").replace(/[^a-zA-Z0-9_-]/g, "_");
-}
-
 function extractInitials(name) {
-  const clean = String(name || "").trim();
-  if (!clean) return "U";
+  const clean = String(name || '').trim();
+  if (!clean) return 'U';
   const words = clean.split(/\s+/).filter(Boolean);
   const chars = [];
   for (const w of words) {
     const cp = Array.from(w);
-    const found = cp.find(ch => /[\p{L}\p{N}]/u.test(ch));
+    const found = cp.find((ch) => /[\p{L}\p{N}]/u.test(ch));
     if (found) chars.push(found.toUpperCase());
     else if (cp[0]) chars.push(cp[0]);
     if (chars.length === 2) break;
   }
-  return chars.join("") || "U";
+  return chars.join('') || 'U';
 }
 
 function formatCount(num) {
   const n = Math.max(0, Number(num || 0));
-  if (n >= 999950) return (n / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
-  if (n >= 999.95) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "K";
+  if (n >= 999950) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+  if (n >= 999.95) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
   return String(Math.round(n));
 }
 
 function formatRelativeTime(createdAtMs) {
   const ms = Number(createdAtMs || Date.now());
-  if (!Number.isFinite(ms) || ms <= 0) return "";
   const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (diffSec < 45) return "hozir";
+  if (diffSec < 45) return 'hozir';
   const diffMin = Math.floor(diffSec / 60);
   if (diffMin < 60) return `${diffMin} daq`;
   const diffHour = Math.floor(diffMin / 60);
@@ -135,1347 +117,1398 @@ function formatRelativeTime(createdAtMs) {
   const diffDay = Math.floor(diffHour / 24);
   if (diffDay < 7) return `${diffDay} kun`;
   const d = new Date(ms);
-  const months = ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avg", "sen", "okt", "noy", "dek"];
+  const months = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
   return `${d.getDate()} ${months[d.getMonth()]}`;
 }
 
-function toTimestampMs(data) {
-  if (!data) return Date.now();
-  if (typeof data.createdAtMs === "number" && Number.isFinite(data.createdAtMs)) {
-    return data.createdAtMs;
+function extractTimestampMs(val) {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (val && typeof val.toMillis === 'function') return val.toMillis();
+  if (val && typeof val.seconds === 'number') return val.seconds * 1000;
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    if (!Number.isNaN(parsed)) return parsed;
   }
-  if (data.createdAt && typeof data.createdAt.toMillis === "function") {
-    return data.createdAt.toMillis();
-  }
-  if (data.createdAt && typeof data.createdAt.seconds === "number") {
-    return data.createdAt.seconds * 1000;
-  }
-  const parsed = new Date(data.createdAt || 0).getTime();
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : Date.now();
+  return Date.now();
 }
 
-function truncateText(text, maxLen = 180) {
-  const clean = String(text || "").trim().replace(/\s+/g, " ");
-  if (!clean) return "";
-  return clean.length > maxLen ? clean.slice(0, maxLen - 1) + "…" : clean;
+function chunkArray(arr, size = BATCH_CHUNK_SIZE) {
+  const out = [];
+  for (let i = 0; i < arr.length; i += size) {
+    out.push(arr.slice(i, i + size));
+  }
+  return out;
 }
 
-function saveUserToLocalMap(user) {
-  if (!user || !user.id) return;
-  const dir = safeStorage.getJSON(USERS_STORAGE_KEY, {});
-  const safeDir = (dir && typeof dir === "object" && !Array.isArray(dir)) ? dir : {};
-  const prev = safeDir[user.id] || {};
-  safeDir[user.id] = {
-    ...prev,
-    ...user,
-    verified: typeof user.verified === "boolean" ? user.verified : Boolean(prev.verified)
-  };
-  safeStorage.setJSON(USERS_STORAGE_KEY, safeDir);
+function isPlaceholderConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object') return true;
+  if (!cfg.apiKey || !cfg.projectId || !cfg.appId) return true;
+  return (
+    String(cfg.apiKey).startsWith('YOUR_') ||
+    String(cfg.projectId).startsWith('YOUR_') ||
+    String(cfg.appId).startsWith('YOUR_')
+  );
+}
+
+// =============================================================================
+// 3. ICHKI HOLAT VA KESHLAR
+// =============================================================================
+let app = null;
+let auth = null;
+let db = null;
+let ready = false;
+let initPromise = null;
+
+// Foydalanuvchi keshi: userId -> { data, updatedAt }
+const usersCache = new Map();
+const inFlightUserFetches = new Set();
+
+// Reaksiya keshlari (0 ortiqcha N+1 o‘qish bilan liked/saved holatini ko‘rsatish)
+let activeReactionUserId = null;
+const userLikedKeys = new Set(); // "${colName}_${targetId}"
+const userSavedKeys = new Set(); // "${colName}_${targetId}"
+let unsubLikedListener = null;
+let unsubSavedListener = null;
+const reactionSubscribers = new Set();
+
+// Joriy sessiyada ko‘rilgan postlar (takroriy transactionlarni oldini oladi)
+const sessionViewedPostIds = new Set();
+
+function notifyReactionSubscribers() {
+  reactionSubscribers.forEach((cb) => {
+    try { cb(); } catch (_) {}
+  });
+}
+
+function writeUserToLocalDir(userObj) {
+  if (!userObj || !userObj.id) return;
+  const dir = safeStorage.getJSON(STORAGE_KEYS.usersDir, {});
+  const uid = String(userObj.id);
+  dir[uid] = { ...(dir[uid] || {}), ...userObj, id: uid };
+  safeStorage.setJSON(STORAGE_KEYS.usersDir, dir);
 }
 
 function getCachedUser(userId) {
   if (!userId) return null;
   const uid = String(userId);
-  const mem = userCache.get(uid);
-  if (mem?.data) return mem.data;
-
-  const dir = safeStorage.getJSON(USERS_STORAGE_KEY, {});
-  if (dir && typeof dir === "object" && dir[uid]) {
-    return dir[uid];
-  }
-  return null;
+  const entry = usersCache.get(uid);
+  if (entry?.data) return entry.data;
+  const dir = safeStorage.getJSON(STORAGE_KEYS.usersDir, {});
+  return dir[uid] || null;
 }
 
-function setCachedUserVerified(userId, verified) {
-  if (!userId) return;
-  const uid = String(userId);
-  const isVerified = Boolean(verified);
-  const existing = getCachedUser(uid) || { id: uid };
-  const updated = { ...existing, verified: isVerified };
-  userCache.set(uid, { data: updated, fetchedAt: Date.now() });
-  saveUserToLocalMap(updated);
+function setCachedUser(userObj) {
+  if (!userObj || !userObj.id) return;
+  const uid = String(userObj.id);
+  const prev = usersCache.get(uid)?.data || {};
+  const merged = { ...prev, ...userObj, id: uid };
+  usersCache.set(uid, { data: merged, updatedAt: Date.now() });
+  writeUserToLocalDir(merged);
 }
 
-async function commitBatchedOps(operations) {
-  for (let i = 0; i < operations.length; i += BATCH_CHUNK_SIZE) {
-    const batch = writeBatch(db);
-    const slice = operations.slice(i, i + BATCH_CHUNK_SIZE);
-    for (const op of slice) op(batch);
-    await batch.commit();
-  }
+function setCachedUserVerified(targetUserId, verified) {
+  if (!targetUserId) return;
+  const uid = String(targetUserId);
+  const flag = Boolean(verified);
+  const prev = getCachedUser(uid) || { id: uid };
+  setCachedUser({ ...prev, id: uid, verified: flag });
+  notifyReactionSubscribers();
 }
 
-// ============================================================================
-// 3. FIREBASE INIT VA TELEGRAM CUSTOM TOKEN AUTH
-// ============================================================================
-let app = null;
-let auth = null;
-let db = null;
-let isInitialized = false;
-let authPromise = null;
-let authStateChecked = false;
-
-function waitForInitialAuthState(timeoutMs = 2500) {
-  if (!auth || authStateChecked) return Promise.resolve(auth?.currentUser || null);
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (user) => {
-      if (settled) return;
-      settled = true;
-      authStateChecked = true;
-      resolve(user || null);
-    };
-    const timer = setTimeout(() => done(auth.currentUser), timeoutMs);
-    const unsub = onAuthStateChanged(auth, (user) => {
-      clearTimeout(timer);
-      unsub();
-      done(user);
-    }, () => {
-      clearTimeout(timer);
-      unsub();
-      done(null);
-    });
-  });
+function resolveAuthorVerified(authorId, fallback = false) {
+  const cached = getCachedUser(authorId);
+  if (cached && typeof cached.verified === 'boolean') return cached.verified;
+  return Boolean(fallback);
 }
 
-async function fetchWithTimeout(url, options = {}, timeoutMs = AUTH_TIMEOUT_MS) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function getAuthUser() {
-  return auth?.currentUser || null;
-}
-
-async function ensureAuthenticated() {
-  if (!auth) return null;
-
-  const tg = window.Telegram?.WebApp;
-  const initData = tg?.initData || "";
-  const tgUid = tg?.initDataUnsafe?.user?.id ? String(tg.initDataUnsafe.user.id) : "";
-
-  await waitForInitialAuthState();
-
-  // Agar avvalgi sessiya aynan shu Telegram foydalanuvchiga tegishli bo'lsa, qayta /api/auth chaqirilmaydi
-  if (auth.currentUser && (!tgUid || auth.currentUser.uid === tgUid)) {
-    return auth.currentUser;
-  }
-
-  if (!initData) {
-    return auth.currentUser || null;
-  }
-
-  if (authPromise) return authPromise;
-
-  authPromise = (async () => {
-    try {
-      const res = await fetchWithTimeout(AUTH_ENDPOINT, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Telegram-Init-Data": initData
-        },
-        body: JSON.stringify({ initData })
-      }, AUTH_TIMEOUT_MS);
-
-      const data = await res.json().catch(() => ({}));
-      const token = data.customToken || data.token || data.firebaseToken || "";
-
-      if (!res.ok || !token) {
-        console.warn("[LentaAuth] Token olinmadi:", data.error || res.status);
-        return auth.currentUser || null;
-      }
-
-      const cred = await signInWithCustomToken(auth, token);
-      return cred.user;
-    } catch (err) {
-      console.warn("[LentaAuth] Autentifikatsiya xatosi:", err?.name === "AbortError" ? "Timeout" : err?.message);
-      return auth.currentUser || null;
-    } finally {
-      authPromise = null;
-    }
-  })();
-
-  return authPromise;
-}
-
-function isReady() {
-  return Boolean(isInitialized && db);
-}
-
-// ============================================================================
-// 4. FOYDALANUVCHILARNI SINXRONLASH VA KESHLASH
-// ============================================================================
-async function fetchAuthorsIntoCache(authorIds = []) {
+async function warmUsersCache(userIds = [], onAnyUpdated = null) {
   if (!db) return;
   const now = Date.now();
-  const uniqueIds = Array.from(new Set(
-    authorIds.map(id => String(id || "").trim()).filter(Boolean)
-  )).filter(uid => {
-    const entry = userCache.get(uid);
-    return !entry || (now - entry.fetchedAt > USER_CACHE_TTL_MS);
-  });
+  const uniqueIds = Array.from(new Set(userIds.map((id) => String(id || '')).filter(Boolean)));
+  const toFetch = uniqueIds.filter((uid) => {
+    if (inFlightUserFetches.has(uid)) return false;
+    const entry = usersCache.get(uid);
+    return !entry || now - entry.updatedAt > USER_CACHE_TTL_MS;
+  }).slice(0, 15);
 
-  if (!uniqueIds.length) return;
+  if (toFetch.length === 0) return;
+
+  toFetch.forEach((uid) => inFlightUserFetches.add(uid));
+  let updated = false;
 
   await Promise.allSettled(
-    uniqueIds.map(async (uid) => {
+    toFetch.map(async (uid) => {
       try {
-        const snap = await getDoc(doc(db, COL.USERS, uid));
+        const snap = await getDoc(doc(db, COLLECTIONS.users, uid));
         if (snap.exists()) {
-          const d = snap.data() || {};
-          const name = String(d.name || d.firstName || "Foydalanuvchi").trim();
-          const userObj = {
+          const d = snap.data();
+          setCachedUser({
             id: uid,
-            name,
-            firstName: d.firstName || name.split(" ")[0],
+            name: d.name || 'Foydalanuvchi',
+            firstName: d.firstName || '',
             handle: d.handle || d.username || `@id${uid}`,
-            username: d.username || d.handle || `@id${uid}`,
-            photoUrl: String(d.photoUrl || ""),
-            initials: String(d.initials || extractInitials(name)),
-            verified: Boolean(d.verified || d.isVerified),
-            telegramId: String(d.telegramId || uid),
-            postsCount: Math.max(0, Number(d.postsCount || 0))
-          };
-          userCache.set(uid, { data: userObj, fetchedAt: now });
-          saveUserToLocalMap(userObj);
+            photoUrl: d.photoUrl || '',
+            initials: d.initials || extractInitials(d.name),
+            verified: Boolean(d.verified ?? d.isVerified ?? false)
+          });
+          updated = true;
         } else {
-          userCache.set(uid, { data: getCachedUser(uid), fetchedAt: now });
+          // Topilmasa ham qayta-qayta o‘qimaslik uchun TTL belgilaymiz
+          const existing = getCachedUser(uid);
+          if (existing) {
+            usersCache.set(uid, { data: existing, updatedAt: Date.now() });
+          }
         }
-      } catch (_) {}
+      } catch (_) {
+        // Ruxsat yoki tarmoq xatosida asosiy oqim buzilmasin
+      } finally {
+        inFlightUserFetches.delete(uid);
+      }
     })
   );
-}
 
-async function syncUser(userObj) {
-  if (!db || !userObj?.id) return userObj || null;
-  await ensureAuthenticated();
-
-  const uid = String(userObj.id);
-  const name = String(userObj.name || "Foydalanuvchi").trim();
-  const handle = String(userObj.handle || `@id${uid}`).trim();
-  const initials = String(userObj.initials || extractInitials(name));
-  const photoUrl = String(userObj.photoUrl || "");
-  const firstName = String(userObj.firstName || name.split(" ")[0] || "Foydalanuvchi");
-  const nowMs = Date.now();
-  const userRef = doc(db, COL.USERS, uid);
-
-  const snap = await getDoc(userRef);
-
-  if (snap.exists()) {
-    const existing = snap.data() || {};
-    // Muhim: verified, createdAt va postsCount mijozdan qayta yozilmaydi
-    await updateDoc(userRef, {
-      name,
-      nameLower: name.toLowerCase(),
-      firstName,
-      handle,
-      username: handle,
-      photoUrl,
-      initials,
-      telegramId: existing.telegramId || uid,
-      lastActiveAtMs: nowMs,
-      updatedAt: serverTimestamp()
-    });
-
-    const merged = {
-      ...userObj,
-      id: uid,
-      name,
-      firstName,
-      handle,
-      username: handle,
-      photoUrl,
-      initials,
-      verified: Boolean(existing.verified || existing.isVerified),
-      postsCount: Math.max(0, Number(existing.postsCount || 0)),
-      followersCount: Math.max(0, Number(existing.followersCount || 0)),
-      followingCount: Math.max(0, Number(existing.followingCount || 0))
-    };
-    userCache.set(uid, { data: merged, fetchedAt: nowMs });
-    saveUserToLocalMap(merged);
-    return merged;
+  if (updated && typeof onAnyUpdated === 'function') {
+    try { onAnyUpdated(); } catch (_) {}
   }
-
-  const freshData = {
-    id: uid,
-    telegramId: uid,
-    name,
-    nameLower: name.toLowerCase(),
-    firstName,
-    handle,
-    username: handle,
-    photoUrl,
-    initials,
-    verified: false,
-    postsCount: 0,
-    followersCount: 0,
-    followingCount: 0,
-    createdAt: serverTimestamp(),
-    createdAtMs: nowMs,
-    lastActiveAtMs: nowMs,
-    updatedAt: serverTimestamp()
-  };
-
-  await setDoc(userRef, freshData);
-
-  const merged = {
-    ...userObj,
-    id: uid,
-    name,
-    firstName,
-    handle,
-    username: handle,
-    photoUrl,
-    initials,
-    verified: false,
-    postsCount: 0,
-    followersCount: 0,
-    followingCount: 0
-  };
-  userCache.set(uid, { data: merged, fetchedAt: nowMs });
-  saveUserToLocalMap(merged);
-  return merged;
 }
 
-// ============================================================================
-// 5. LIKE / SAVE / VIEW HOLATINI GIDRATSIYA QILISH
-// ============================================================================
-function buildReactionDocId(colName, targetId, userId) {
-  return `${safeKey(colName)}_${safeKey(targetId)}_${safeKey(userId)}`;
-}
-
-async function fetchUserFlags(colName, targetIds, userId) {
-  const likedSet = new Set();
-  const savedSet = new Set();
-  if (!db || !userId || !targetIds.length) {
-    return { likedSet, savedSet };
+// =============================================================================
+// 4. FOYDALANUVCHI REAKSIYALARINI REALTIME KUZATISH (LIKED / SAVED)
+// =============================================================================
+function stopUserReactionsListeners() {
+  if (typeof unsubLikedListener === 'function') {
+    unsubLikedListener();
+    unsubLikedListener = null;
   }
+  if (typeof unsubSavedListener === 'function') {
+    unsubSavedListener();
+    unsubSavedListener = null;
+  }
+  activeReactionUserId = null;
+}
 
+function ensureUserReactionsSubscription(userId) {
+  if (!db || !userId) return;
   const uid = String(userId);
-  const uniqueIds = Array.from(new Set(targetIds.map(String).filter(Boolean)));
+  if (activeReactionUserId === uid && unsubLikedListener && unsubSavedListener) return;
 
-  await Promise.allSettled(
-    uniqueIds.map(async (tid) => {
-      const reactId = buildReactionDocId(colName, tid, uid);
-      const [likeRes, saveRes] = await Promise.allSettled([
-        getDoc(doc(db, COL.LIKES, reactId)),
-        getDoc(doc(db, COL.SAVES, reactId))
-      ]);
-      if (likeRes.status === "fulfilled" && likeRes.value.exists()) likedSet.add(tid);
-      if (saveRes.status === "fulfilled" && saveRes.value.exists()) savedSet.add(tid);
-    })
-  );
+  stopUserReactionsListeners();
+  activeReactionUserId = uid;
 
-  return { likedSet, savedSet };
+  try {
+    unsubLikedListener = onSnapshot(
+      collection(db, COLLECTIONS.users, uid, 'likedItems'),
+      (snap) => {
+        userLikedKeys.clear();
+        snap.docs.forEach((d) => userLikedKeys.add(d.id));
+        notifyReactionSubscribers();
+      },
+      (err) => {
+        console.warn('[likedItems listener skipped]:', err?.message || err);
+      }
+    );
+  } catch (_) {}
+
+  try {
+    unsubSavedListener = onSnapshot(
+      collection(db, COLLECTIONS.users, uid, 'savedItems'),
+      (snap) => {
+        userSavedKeys.clear();
+        snap.docs.forEach((d) => userSavedKeys.add(d.id));
+        notifyReactionSubscribers();
+      },
+      (err) => {
+        console.warn('[savedItems listener skipped]:', err?.message || err);
+      }
+    );
+  } catch (_) {}
 }
 
-function mapPostDoc(snap, likedSet = new Set(), savedSet = new Set()) {
-  const d = snap.data() || {};
-  const id = snap.id;
-  const authorId = String(d.authorId || "");
+// =============================================================================
+// 5. NORMALIZATSIYA (POST, IZOH, BILDIRISHNOMA)
+// =============================================================================
+function normalizePost(docSnap) {
+  const data = typeof docSnap.data === 'function' ? docSnap.data() : docSnap;
+  const id = String(docSnap.id || data.id || '');
+  const authorId = String(data.authorId || '');
   const cachedAuthor = getCachedUser(authorId);
-  const authorName = cachedAuthor?.name || String(d.author || "Foydalanuvchi");
-  const createdAtMs = toTimestampMs(d);
+  const createdAtMs = extractTimestampMs(data.createdAtMs ?? data.createdAt);
+  const authorName = cachedAuthor?.name || data.author || 'Foydalanuvchi';
+  const reactionKey = `posts_${id}`;
 
   return {
     id,
-    clientTempId: d.clientTempId || null,
+    clientTempId: data.clientTempId || '',
     authorId,
     author: authorName,
-    handle: cachedAuthor?.handle || String(d.handle || `@id${authorId}`),
-    photoUrl: cachedAuthor && cachedAuthor.photoUrl !== undefined ? cachedAuthor.photoUrl : String(d.photoUrl || ""),
-    initials: cachedAuthor?.initials || String(d.initials || extractInitials(authorName)),
-    authorVerified: cachedAuthor && typeof cachedAuthor.verified === "boolean"
-      ? cachedAuthor.verified
-      : Boolean(d.authorVerified),
-    text: String(d.text || ""),
+    handle: cachedAuthor?.handle || data.handle || `@id${authorId}`,
+    photoUrl: cachedAuthor?.photoUrl ?? data.photoUrl ?? '',
+    initials: data.initials || extractInitials(authorName),
+    authorVerified: resolveAuthorVerified(authorId, data.authorVerified ?? data.verified ?? false),
     createdAtMs,
     time: formatRelativeTime(createdAtMs),
-    views: Math.max(0, Number(d.viewsCount ?? d.views ?? 0)),
-    likes: Math.max(0, Number(d.likesCount ?? d.likes ?? 0)),
-    liked: likedSet.has(String(id)),
-    saved: savedSet.has(String(id)),
-    commentsCount: Math.max(0, Number(d.commentsCount ?? 0)),
+    text: String(data.text || ''),
+    views: Math.max(0, Number(data.views ?? data.viewsCount ?? 0)),
+    likes: Math.max(0, Number(data.likes ?? data.likesCount ?? 0)),
+    liked: userLikedKeys.has(reactionKey),
+    saved: userSavedKeys.has(reactionKey),
+    commentsCount: Math.max(0, Number(data.commentsCount ?? 0)),
     comments: [],
-    edited: Boolean(d.edited),
     isLocalOnly: false
   };
 }
 
-function mapCommentDoc(snap, likedSet = new Set(), savedSet = new Set()) {
-  const d = snap.data() || {};
-  const id = snap.id;
-  const authorId = String(d.authorId || "");
+function normalizeComment(docSnap) {
+  const data = typeof docSnap.data === 'function' ? docSnap.data() : docSnap;
+  const id = String(docSnap.id || data.id || '');
+  const authorId = String(data.authorId || '');
   const cachedAuthor = getCachedUser(authorId);
-  const authorName = cachedAuthor?.name || String(d.author || "Foydalanuvchi");
-  const createdAtMs = toTimestampMs(d);
+  const createdAtMs = extractTimestampMs(data.createdAtMs ?? data.createdAt);
+  const authorName = cachedAuthor?.name || data.author || 'Foydalanuvchi';
+  const reactionKey = `comments_${id}`;
 
   return {
     id,
-    postId: String(d.postId || ""),
-    parentCommentId: d.parentCommentId ? String(d.parentCommentId) : null,
-    replyToHandle: d.replyToHandle || null,
+    postId: String(data.postId || ''),
+    parentCommentId: data.parentCommentId ? String(data.parentCommentId) : null,
+    replyToHandle: data.replyToHandle || '',
     authorId,
     author: authorName,
-    handle: cachedAuthor?.handle || String(d.handle || `@id${authorId}`),
-    photoUrl: cachedAuthor && cachedAuthor.photoUrl !== undefined ? cachedAuthor.photoUrl : String(d.photoUrl || ""),
-    initials: cachedAuthor?.initials || String(d.initials || extractInitials(authorName)),
-    authorVerified: cachedAuthor && typeof cachedAuthor.verified === "boolean"
-      ? cachedAuthor.verified
-      : Boolean(d.authorVerified),
-    text: String(d.text || ""),
+    handle: cachedAuthor?.handle || data.handle || `@id${authorId}`,
+    photoUrl: cachedAuthor?.photoUrl ?? data.photoUrl ?? '',
+    initials: data.initials || extractInitials(authorName),
+    authorVerified: resolveAuthorVerified(authorId, data.authorVerified ?? data.verified ?? false),
     createdAtMs,
     time: formatRelativeTime(createdAtMs),
-    likes: Math.max(0, Number(d.likesCount ?? d.likes ?? 0)),
-    liked: likedSet.has(String(id)),
-    saved: savedSet.has(String(id)),
-    edited: Boolean(d.edited),
+    text: String(data.text || ''),
+    likes: Math.max(0, Number(data.likes ?? data.likesCount ?? 0)),
+    liked: userLikedKeys.has(reactionKey),
+    saved: userSavedKeys.has(reactionKey),
     replies: []
   };
 }
 
-async function hydratePosts(docSnaps, currentUserId) {
-  if (!docSnaps.length) return [];
-  const authorIds = docSnaps.map(s => s.data()?.authorId).filter(Boolean);
-  const postIds = docSnaps.map(s => s.id);
+function buildCommentsTree(flatComments) {
+  const sorted = flatComments.slice().sort((a, b) => a.createdAtMs - b.createdAtMs);
+  const byId = new Map();
+  sorted.forEach((c) => {
+    byId.set(c.id, { ...c, replies: [] });
+  });
 
-  const [, flags] = await Promise.all([
-    fetchAuthorsIntoCache(authorIds),
-    fetchUserFlags(COL.POSTS, postIds, currentUserId)
-  ]);
-
-  return docSnaps.map(s => mapPostDoc(s, flags.likedSet, flags.savedSet));
-}
-
-function buildCommentsTree(flatComments = []) {
-  const nodeMap = new Map();
   const roots = [];
-
-  for (const c of flatComments) {
-    c.replies = [];
-    nodeMap.set(String(c.id), c);
-  }
-
-  for (const c of flatComments) {
-    if (c.parentCommentId && nodeMap.has(String(c.parentCommentId))) {
-      const parent = nodeMap.get(String(c.parentCommentId));
-      if (!c.replyToHandle && parent.handle) c.replyToHandle = parent.handle;
-      parent.replies.push(c);
+  sorted.forEach((raw) => {
+    const node = byId.get(raw.id);
+    if (node.parentCommentId && node.parentCommentId !== node.id && byId.has(node.parentCommentId)) {
+      const parent = byId.get(node.parentCommentId);
+      if (!node.replyToHandle) node.replyToHandle = parent.handle;
+      parent.replies.push(node);
     } else {
-      roots.push(c);
+      roots.push(node);
     }
-  }
-
-  const sortRecursive = (nodes) => {
-    nodes.sort((a, b) => a.createdAtMs - b.createdAtMs);
-    for (const node of nodes) {
-      if (node.replies.length) sortRecursive(node.replies);
-    }
-  };
-  sortRecursive(roots);
-
+  });
   return roots;
 }
 
-// ============================================================================
-// 6. POSTLAR (REALTIME FEED, PAGINATION, DETAIL, CREATE, UPDATE, VIEWS)
-// ============================================================================
-function subscribePosts(currentUserId, pageSize = 20, onUpdate, onError) {
-  if (!db) return () => {};
-  const size = Math.max(1, Math.min(Number(pageSize) || 20, 50));
+function normalizeNotification(docSnap) {
+  const data = typeof docSnap.data === 'function' ? docSnap.data() : docSnap;
+  const id = String(docSnap.id || data.id || '');
+  const actorId = String(data.actorId ?? data.senderId ?? '');
+  const cachedActor = getCachedUser(actorId);
+  const actorName = cachedActor?.name || data.actorName || data.senderName || 'Foydalanuvchi';
+  const actorPhoto = cachedActor?.photoUrl ?? data.actorPhoto ?? data.senderAvatar ?? '';
+  const actorHandle = cachedActor?.handle || data.actorHandle || data.senderHandle || '';
+  const actorVerified = resolveAuthorVerified(actorId, data.actorVerified ?? data.senderVerified ?? false);
+  const createdAtMs = extractTimestampMs(data.createdAtMs ?? data.createdAt);
+  const isRead = data.isRead === true || data.read === true;
+
+  return {
+    id,
+    recipientId: String(data.recipientId || ''),
+    type: String(data.type || 'like'),
+    actorId,
+    senderId: actorId,
+    actorName,
+    senderName: actorName,
+    actorPhoto,
+    senderAvatar: actorPhoto,
+    actorInitials: data.actorInitials || extractInitials(actorName),
+    actorHandle,
+    actorVerified,
+    postId: data.postId ? String(data.postId) : '',
+    commentId: data.commentId ? String(data.commentId) : '',
+    previewText: typeof data.previewText === 'string' ? data.previewText : '',
+    isRead,
+    read: isRead,
+    createdAtMs
+  };
+}
+
+// =============================================================================
+// 6. TELEGRAM initData ORQALI FIREBASE AUTH (TIMEOUT BILAN)
+// =============================================================================
+async function tryTelegramCustomAuth() {
+  const initData = window.Telegram?.WebApp?.initData;
+  if (!initData || !auth) return;
+
+  // Agar sessiya allaqachon faol bo‘lsa qayta so‘rov yubormaymiz
+  if (auth.currentUser) return;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), AUTH_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(AUTH_API_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': initData
+      },
+      body: JSON.stringify({ initData }),
+      signal: controller.signal
+    });
+
+    if (!res.ok) return;
+    const data = await res.json().catch(() => null);
+    const token = data?.customToken || data?.firebaseToken || data?.token;
+    if (token) {
+      await signInWithCustomToken(auth, token);
+    }
+  } catch (err) {
+    console.warn('[Telegram auth skipped]:', err?.message || err);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function waitInitialAuthState() {
+  if (!auth) return;
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, 1500);
+    const unsub = onAuthStateChanged(
+      auth,
+      () => {
+        clearTimeout(timer);
+        unsub();
+        resolve();
+      },
+      () => {
+        clearTimeout(timer);
+        unsub();
+        resolve();
+      }
+    );
+  });
+}
+
+function isReady() {
+  return Boolean(ready && db);
+}
+
+// =============================================================================
+// 7. FOYDALANUVCHI SINXRONIZATSIYASI
+// =============================================================================
+async function syncUser(currentUser) {
+  if (!isReady() || !currentUser?.id) return currentUser;
+  const uid = String(currentUser.id);
+  const userRef = doc(db, COLLECTIONS.users, uid);
+
+  ensureUserReactionsSubscription(uid);
+
+  const cleanName = String(currentUser.name || 'Foydalanuvchi').trim();
+  const cleanHandle = currentUser.handle
+    ? (currentUser.handle.startsWith('@') ? currentUser.handle : `@${currentUser.handle}`)
+    : `@id${uid}`;
+
+  let existing = null;
+  try {
+    const snap = await getDoc(userRef);
+    if (snap.exists()) existing = snap.data();
+  } catch (_) {}
+
+  // Serverdagi verified va postsCount qiymatlarini hech qachon bekor qilmaymiz
+  const serverVerified = Boolean(existing?.verified ?? existing?.isVerified ?? false);
+  const nowMs = Date.now();
+
+  const payload = {
+    id: uid,
+    telegramId: uid,
+    name: cleanName,
+    firstName: currentUser.firstName || cleanName.split(/\s+/)[0] || cleanName,
+    handle: cleanHandle,
+    username: cleanHandle,
+    photoUrl: currentUser.photoUrl || existing?.photoUrl || '',
+    initials: extractInitials(cleanName),
+    lastSeenAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+
+  if (!existing) {
+    payload.verified = false;
+    payload.postsCount = 0;
+    payload.createdAt = serverTimestamp();
+    payload.createdAtMs = nowMs;
+  }
+
+  await setDoc(userRef, payload, { merge: true });
+
+  const mergedUser = {
+    ...currentUser,
+    id: uid,
+    name: payload.name,
+    firstName: payload.firstName,
+    handle: payload.handle,
+    photoUrl: payload.photoUrl,
+    initials: payload.initials,
+    verified: serverVerified
+  };
+
+  setCachedUser(mergedUser);
+  return mergedUser;
+}
+
+
+// =============================================================================
+// 8. POSTLAR: REALTIME, PAGINATSIYA, YARATISH, TAHRIRLASH, O‘CHIRISH
+// =============================================================================
+function subscribePosts(currentUserId, pageSize, onUpdate, onError) {
+  if (!isReady()) {
+    onError?.(new Error('Firebase ulanmagan'));
+    return () => {};
+  }
+
+  const uid = currentUserId ? String(currentUserId) : '';
+  if (uid) ensureUserReactionsSubscription(uid);
+
+  const safeLimit = Math.max(1, Math.min(100, Number(pageSize) || 20));
+  let latestSnapshot = null;
+  let unsubQuery = null;
+
+  const emit = () => {
+    if (!latestSnapshot) return;
+    const rawDocs = latestSnapshot.docs;
+    const hasMore = rawDocs.length > safeLimit;
+    const pageDocs = hasMore ? rawDocs.slice(0, safeLimit) : rawDocs;
+    const lastDoc = pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null;
+    const posts = pageDocs.map(normalizePost);
+
+    onUpdate?.({ posts, lastDoc, hasMore });
+    warmUsersCache(posts.map((p) => p.authorId), emit);
+  };
+
+  const reactionListener = () => emit();
+  reactionSubscribers.add(reactionListener);
+
   const q = query(
-    collection(db, COL.POSTS),
-    orderBy("createdAtMs", "desc"),
-    limit(size + 1)
+    collection(db, COLLECTIONS.posts),
+    orderBy('createdAt', 'desc'),
+    limit(safeLimit + 1)
   );
 
-  let seq = 0;
-  return onSnapshot(
+  unsubQuery = onSnapshot(
     q,
-    async (snap) => {
-      const runId = ++seq;
-      const hasMore = snap.docs.length > size;
-      const pageDocs = hasMore ? snap.docs.slice(0, size) : snap.docs;
-      const lastDoc = pageDocs.length ? pageDocs[pageDocs.length - 1] : null;
-
-      try {
-        const posts = await hydratePosts(pageDocs, currentUserId);
-        if (runId !== seq) return;
-        if (typeof onUpdate === "function") onUpdate({ posts, lastDoc, hasMore });
-      } catch (err) {
-        if (runId !== seq) return;
-        if (typeof onError === "function") onError(err);
-      }
+    (snap) => {
+      latestSnapshot = snap;
+      emit();
     },
     (err) => {
-      console.error("[subscribePosts error]:", err);
-      if (typeof onError === "function") onError(err);
+      console.error('[subscribePosts error]:', err);
+      onError?.(err);
     }
   );
+
+  return () => {
+    reactionSubscribers.delete(reactionListener);
+    if (typeof unsubQuery === 'function') unsubQuery();
+  };
 }
 
 async function fetchMorePosts(currentUserId, lastDoc, pageSize = 20) {
-  if (!db || !lastDoc) return { posts: [], lastDoc: null, hasMore: false };
-  const size = Math.max(1, Math.min(Number(pageSize) || 20, 50));
+  if (!isReady()) throw new Error('Firebase ulanmagan');
+  if (!lastDoc) return { posts: [], lastDoc: null, hasMore: false };
 
+  if (currentUserId) ensureUserReactionsSubscription(String(currentUserId));
+
+  const safeLimit = Math.max(1, Math.min(100, Number(pageSize) || 20));
   const q = query(
-    collection(db, COL.POSTS),
-    orderBy("createdAtMs", "desc"),
+    collection(db, COLLECTIONS.posts),
+    orderBy('createdAt', 'desc'),
     startAfter(lastDoc),
-    limit(size + 1)
+    limit(safeLimit + 1)
   );
 
   const snap = await getDocs(q);
-  const hasMore = snap.docs.length > size;
-  const pageDocs = hasMore ? snap.docs.slice(0, size) : snap.docs;
-  const nextLastDoc = pageDocs.length ? pageDocs[pageDocs.length - 1] : null;
-  const posts = await hydratePosts(pageDocs, currentUserId);
+  const rawDocs = snap.docs;
+  const hasMore = rawDocs.length > safeLimit;
+  const pageDocs = hasMore ? rawDocs.slice(0, safeLimit) : rawDocs;
+  const nextLastDoc = pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null;
+  const posts = pageDocs.map(normalizePost);
 
+  warmUsersCache(posts.map((p) => p.authorId));
   return { posts, lastDoc: nextLastDoc, hasMore };
 }
 
 async function fetchPostById(postId, currentUserId) {
-  if (!db || !postId) return null;
-  const snap = await getDoc(doc(db, COL.POSTS, String(postId)));
+  if (!isReady() || !postId) return null;
+  if (currentUserId) ensureUserReactionsSubscription(String(currentUserId));
+
+  const snap = await getDoc(doc(db, COLLECTIONS.posts, String(postId)));
   if (!snap.exists()) return null;
-  const list = await hydratePosts([snap], currentUserId);
-  return list[0] || null;
+
+  const post = normalizePost(snap);
+  await warmUsersCache([post.authorId]);
+  return normalizePost(snap);
 }
 
 function subscribeSinglePost(postId, currentUserId, onUpdate, onDeleted, onError) {
-  if (!db || !postId) return () => {};
-  const pid = String(postId);
-  let seq = 0;
+  if (!isReady() || !postId) {
+    onError?.(new Error('Post ID noto‘g‘ri'));
+    return () => {};
+  }
 
-  return onSnapshot(
-    doc(db, COL.POSTS, pid),
-    async (snap) => {
-      const runId = ++seq;
-      if (!snap.exists()) {
-        if (typeof onDeleted === "function") onDeleted();
-        return;
-      }
-      try {
-        const list = await hydratePosts([snap], currentUserId);
-        if (runId !== seq) return;
-        if (typeof onUpdate === "function" && list[0]) onUpdate(list[0]);
-      } catch (err) {
-        if (runId !== seq) return;
-        if (typeof onError === "function") onError(err);
-      }
+  const pid = String(postId);
+  if (currentUserId) ensureUserReactionsSubscription(String(currentUserId));
+
+  let latestSnap = null;
+  const emit = () => {
+    if (!latestSnap) return;
+    if (!latestSnap.exists()) {
+      onDeleted?.();
+      return;
+    }
+    const post = normalizePost(latestSnap);
+    onUpdate?.(post);
+    warmUsersCache([post.authorId], emit);
+  };
+
+  const reactionListener = () => emit();
+  reactionSubscribers.add(reactionListener);
+
+  const unsubDoc = onSnapshot(
+    doc(db, COLLECTIONS.posts, pid),
+    (snap) => {
+      latestSnap = snap;
+      emit();
     },
     (err) => {
-      console.error("[subscribeSinglePost error]:", err);
-      if (typeof onError === "function") onError(err);
+      console.error('[subscribeSinglePost error]:', err);
+      onError?.(err);
     }
   );
-}
 
-async function createPost(author, text) {
-  if (!db) throw new Error("Firebase ulanmagan");
-  await ensureAuthenticated();
-
-  const trimmed = String(text || "").trim();
-  if (!trimmed) throw new Error("Post matni bo‘sh bo‘lishi mumkin emas");
-  const uid = String(author?.id || "").trim();
-  if (!uid) throw new Error("Foydalanuvchi aniqlanmadi");
-
-  const name = String(author.name || "Foydalanuvchi").trim();
-  const nowMs = Date.now();
-  const clientTempId = `tmp_${nowMs}_${Math.random().toString(36).slice(2, 7)}`;
-
-  const payload = {
-    clientTempId,
-    authorId: uid,
-    author: name,
-    handle: String(author.handle || `@id${uid}`),
-    photoUrl: String(author.photoUrl || ""),
-    initials: String(author.initials || extractInitials(name)),
-    authorVerified: Boolean(author.verified),
-    text: trimmed,
-    createdAt: serverTimestamp(),
-    createdAtMs: nowMs,
-    updatedAtMs: nowMs,
-    viewsCount: 0,
-    likesCount: 0,
-    savesCount: 0,
-    commentsCount: 0,
-    edited: false
+  return () => {
+    reactionSubscribers.delete(reactionListener);
+    unsubDoc();
   };
-
-  const ref = await addDoc(collection(db, COL.POSTS), payload);
-
-  updateDoc(doc(db, COL.USERS, uid), {
-    postsCount: increment(1),
-    lastActiveAtMs: nowMs
-  }).catch(() => {});
-
-  return {
-    ...payload,
-    id: ref.id,
-    views: 0,
-    likes: 0,
-    liked: false,
-    saved: false,
-    comments: [],
-    time: "hozir",
-    isLocalOnly: false
-  };
-}
-
-async function updateText(colName, docId, newText) {
-  if (!db) throw new Error("Firebase ulanmagan");
-  await ensureAuthenticated();
-
-  if (colName !== COL.POSTS && colName !== COL.COMMENTS) {
-    throw new Error("Noto‘g‘ri kolleksiya nomi");
-  }
-  const trimmed = String(newText || "").trim();
-  if (!trimmed) throw new Error("Matn bo‘sh bo‘lishi mumkin emas");
-
-  await updateDoc(doc(db, colName, String(docId)), {
-    text: trimmed,
-    edited: true,
-    updatedAt: serverTimestamp(),
-    updatedAtMs: Date.now()
-  });
-
-  return true;
 }
 
 async function recordUniqueView(postId, userId) {
-  if (!db || !postId || !userId) return { counted: false };
-  await ensureAuthenticated();
-
+  if (!isReady() || !postId || !userId) return;
   const pid = String(postId);
   const uid = String(userId);
-  const viewRef = doc(db, COL.VIEWS, `${safeKey(pid)}_${safeKey(uid)}`);
-  const postRef = doc(db, COL.POSTS, pid);
+  const sessionKey = `${pid}_${uid}`;
+  if (sessionViewedPostIds.has(sessionKey)) return;
 
-  return runTransaction(db, async (tx) => {
-    const [viewSnap, postSnap] = await Promise.all([
-      tx.get(viewRef),
-      tx.get(postRef)
-    ]);
-    if (!postSnap.exists() || viewSnap.exists()) {
-      return { counted: false };
-    }
-    tx.set(viewRef, {
-      postId: pid,
-      userId: uid,
-      createdAt: serverTimestamp(),
-      createdAtMs: Date.now()
-    });
-    tx.update(postRef, {
-      viewsCount: increment(1)
-    });
-    return { counted: true };
+  const postRef = doc(db, COLLECTIONS.posts, pid);
+  const viewRef = doc(db, COLLECTIONS.posts, pid, 'views', uid);
+
+  await runTransaction(db, async (tx) => {
+    const viewSnap = await tx.get(viewRef);
+    if (viewSnap.exists()) return;
+    const postSnap = await tx.get(postRef);
+    if (!postSnap.exists()) return;
+
+    const currentViews = Math.max(0, Number(postSnap.data().views ?? 0));
+    tx.set(viewRef, { userId: uid, viewedAt: serverTimestamp() });
+    tx.update(postRef, { views: currentViews + 1 });
   });
+
+  sessionViewedPostIds.add(sessionKey);
 }
 
+async function createPost(currentUser, text) {
+  if (!isReady()) throw new Error('Firebase ulanmagan');
+  const cleanText = String(text || '').trim();
+  if (!cleanText) throw new Error('Post matni bo‘sh bo‘lishi mumkin emas');
 
-// ============================================================================
-// 7. IZOHLAR (YASSI KOLLEKSIYA -> CHEKSIZ DARAXT)
-// ============================================================================
-function subscribePostComments(postId, currentUserId, maxComments = 30, onUpdate, onError) {
-  if (!db || !postId) return () => {};
-  const pid = String(postId);
-  const size = Math.max(1, Math.min(Number(maxComments) || 30, 300));
+  const uid = String(currentUser.id);
+  const nowMs = Date.now();
+  const clientTempId = `tmp_${nowMs}_${Math.random().toString(36).slice(2, 7)}`;
+  const cached = getCachedUser(uid);
+  const authorName = cached?.name || currentUser.name || 'Foydalanuvchi';
+  const handle = cached?.handle || currentUser.handle || `@id${uid}`;
 
-  const q = query(
-    collection(db, COL.COMMENTS),
-    where("postId", "==", pid),
-    orderBy("createdAtMs", "asc"),
-    limit(size + 1)
-  );
+  const docRef = await addDoc(collection(db, COLLECTIONS.posts), {
+    clientTempId,
+    authorId: uid,
+    author: authorName,
+    handle,
+    photoUrl: cached?.photoUrl ?? currentUser.photoUrl ?? '',
+    initials: extractInitials(authorName),
+    authorVerified: resolveAuthorVerified(uid, currentUser.verified),
+    text: cleanText,
+    views: 0,
+    likes: 0,
+    commentsCount: 0,
+    createdAt: serverTimestamp(),
+    createdAtMs: nowMs
+  });
 
-  let seq = 0;
-  return onSnapshot(
-    q,
-    async (snap) => {
-      const runId = ++seq;
-      const hasMoreComments = snap.docs.length > size;
-      const docs = hasMoreComments ? snap.docs.slice(0, size) : snap.docs;
+  // Foydalanuvchining jami postlari sonini oshirish (xato bo‘lsa postni bekor qilmaydi)
+  try {
+    await setDoc(doc(db, COLLECTIONS.users, uid), { postsCount: increment(1) }, { merge: true });
+  } catch (_) {}
 
-      try {
-        const authorIds = docs.map(d => d.data()?.authorId).filter(Boolean);
-        const commentIds = docs.map(d => d.id);
-
-        const [, flags] = await Promise.all([
-          fetchAuthorsIntoCache(authorIds),
-          fetchUserFlags(COL.COMMENTS, commentIds, currentUserId)
-        ]);
-
-        if (runId !== seq) return;
-        const flat = docs.map(d => mapCommentDoc(d, flags.likedSet, flags.savedSet));
-        const commentsTree = buildCommentsTree(flat);
-
-        if (typeof onUpdate === "function") {
-          onUpdate({ commentsTree, hasMoreComments });
-        }
-      } catch (err) {
-        if (runId !== seq) return;
-        if (typeof onError === "function") onError(err);
-      }
-    },
-    (err) => {
-      console.error("[subscribePostComments error]:", err);
-      if (typeof onError === "function") onError(err);
-    }
-  );
+  return docRef.id;
 }
 
-async function createComment(postId, actor, text, parentCommentId = null, targetAuthorId = null) {
-  if (!db) throw new Error("Firebase ulanmagan");
-  await ensureAuthenticated();
-
-  const pid = String(postId || "").trim();
-  const uid = String(actor?.id || "").trim();
-  const trimmed = String(text || "").trim();
-  if (!pid || !uid || !trimmed) {
-    throw new Error("Izoh ma’lumotlari to‘liq emas");
+// =============================================================================
+// 9. IZOHLAR VA CHEKSIZ CHUQUR JAVOBLAR DARAXTI
+// =============================================================================
+function subscribePostComments(postId, currentUserId, commentsLimit, onUpdate, onError) {
+  if (!isReady() || !postId) {
+    onError?.(new Error('Post ID noto‘g‘ri'));
+    return () => {};
   }
 
+  const pid = String(postId);
+  if (currentUserId) ensureUserReactionsSubscription(String(currentUserId));
+
+  const safeLimit = Math.max(1, Math.min(300, Number(commentsLimit) || 30));
+  let latestDocs = null;
+  let usedFallback = false;
+  let unsubQuery = null;
+
+  const emit = () => {
+    if (!latestDocs) return;
+    let items;
+    let hasMoreComments;
+
+    if (usedFallback) {
+      const sorted = latestDocs.map(normalizeComment).sort((a, b) => a.createdAtMs - b.createdAtMs);
+      hasMoreComments = sorted.length > safeLimit;
+      items = hasMoreComments ? sorted.slice(0, safeLimit) : sorted;
+    } else {
+      hasMoreComments = latestDocs.length > safeLimit;
+      const sliced = hasMoreComments ? latestDocs.slice(0, safeLimit) : latestDocs;
+      items = sliced.map(normalizeComment);
+    }
+
+    const commentsTree = buildCommentsTree(items);
+    onUpdate?.({ commentsTree, hasMoreComments });
+    warmUsersCache(items.map((c) => c.authorId), emit);
+  };
+
+  const reactionListener = () => emit();
+  reactionSubscribers.add(reactionListener);
+
+  const startFallbackListener = () => {
+    usedFallback = true;
+    const fbQ = query(collection(db, COLLECTIONS.comments), where('postId', '==', pid));
+    unsubQuery = onSnapshot(
+      fbQ,
+      (snap) => {
+        latestDocs = snap.docs;
+        emit();
+      },
+      (err) => {
+        console.error('[subscribePostComments fallback error]:', err);
+        onError?.(err);
+      }
+    );
+  };
+
+  const indexedQ = query(
+    collection(db, COLLECTIONS.comments),
+    where('postId', '==', pid),
+    orderBy('createdAt', 'asc'),
+    limit(safeLimit + 1)
+  );
+
+  unsubQuery = onSnapshot(
+    indexedQ,
+    (snap) => {
+      latestDocs = snap.docs;
+      emit();
+    },
+    (err) => {
+      if (err?.code === 'failed-precondition' && !usedFallback) {
+        console.warn('[Firestore index tavsiya etiladi — comments(postId, createdAt)]:', err.message);
+        if (typeof unsubQuery === 'function') unsubQuery();
+        startFallbackListener();
+        return;
+      }
+      console.error('[subscribePostComments error]:', err);
+      onError?.(err);
+    }
+  );
+
+  return () => {
+    reactionSubscribers.delete(reactionListener);
+    if (typeof unsubQuery === 'function') unsubQuery();
+  };
+}
+
+async function createComment(postId, currentUser, text, parentCommentId = null, recipientId = null) {
+  if (!isReady()) throw new Error('Firebase ulanmagan');
+  const pid = String(postId);
+  const cleanText = String(text || '').trim();
+  if (!cleanText) throw new Error('Izoh matni bo‘sh bo‘lishi mumkin emas');
+
+  const uid = String(currentUser.id);
   const parentId = parentCommentId ? String(parentCommentId) : null;
-  let replyToHandle = null;
-  let resolvedParentAuthorId = targetAuthorId ? String(targetAuthorId) : null;
+  const cached = getCachedUser(uid);
+  const authorName = cached?.name || currentUser.name || 'Foydalanuvchi';
+  const handle = cached?.handle || currentUser.handle || `@id${uid}`;
+
+  let replyToHandle = '';
+  let resolvedRecipientId = recipientId ? String(recipientId) : '';
 
   if (parentId) {
     try {
-      const pSnap = await getDoc(doc(db, COL.COMMENTS, parentId));
-      if (pSnap.exists()) {
-        const pd = pSnap.data() || {};
-        replyToHandle = pd.handle || null;
-        if (!resolvedParentAuthorId && pd.authorId) {
-          resolvedParentAuthorId = String(pd.authorId);
+      const parentSnap = await getDoc(doc(db, COLLECTIONS.comments, parentId));
+      if (parentSnap.exists()) {
+        const pd = parentSnap.data();
+        replyToHandle = pd.handle || '';
+        if (!resolvedRecipientId && pd.authorId) {
+          resolvedRecipientId = String(pd.authorId);
         }
+      }
+    } catch (_) {}
+  } else if (!resolvedRecipientId) {
+    try {
+      const postSnap = await getDoc(doc(db, COLLECTIONS.posts, pid));
+      if (postSnap.exists() && postSnap.data().authorId) {
+        resolvedRecipientId = String(postSnap.data().authorId);
       }
     } catch (_) {}
   }
 
-  const name = String(actor.name || "Foydalanuvchi").trim();
+  const commentRef = doc(collection(db, COLLECTIONS.comments));
+  const postRef = doc(db, COLLECTIONS.posts, pid);
   const nowMs = Date.now();
-  const commentRef = doc(collection(db, COL.COMMENTS));
-  const postRef = doc(db, COL.POSTS, pid);
 
-  const payload = {
+  const batch = writeBatch(db);
+  batch.set(commentRef, {
     postId: pid,
     parentCommentId: parentId,
     replyToHandle,
     authorId: uid,
-    author: name,
-    handle: String(actor.handle || `@id${uid}`),
-    photoUrl: String(actor.photoUrl || ""),
-    initials: String(actor.initials || extractInitials(name)),
-    authorVerified: Boolean(actor.verified),
-    text: trimmed,
-    createdAt: serverTimestamp(),
-    createdAtMs: nowMs,
-    updatedAtMs: nowMs,
-    likesCount: 0,
-    savesCount: 0,
-    edited: false
-  };
-
-  let postAuthorId = null;
-  await runTransaction(db, async (tx) => {
-    const postSnap = await tx.get(postRef);
-    if (!postSnap.exists()) {
-      throw new Error("Post topilmadi yoki o‘chirilgan");
-    }
-    postAuthorId = String(postSnap.data()?.authorId || "");
-    tx.set(commentRef, payload);
-    tx.update(postRef, {
-      commentsCount: increment(1)
-    });
-  });
-
-  const recipientId = resolvedParentAuthorId || postAuthorId;
-  createNotification({
-    recipientId,
-    actor,
-    type: parentId ? "reply" : "comment",
-    postId: pid,
-    commentId: commentRef.id,
-    parentCommentId: parentId,
-    previewText: trimmed
-  }).catch(err => console.warn("[Comment notif error]:", err));
-
-  return {
-    ...payload,
-    id: commentRef.id,
+    author: authorName,
+    handle,
+    photoUrl: cached?.photoUrl ?? currentUser.photoUrl ?? '',
+    initials: extractInitials(authorName),
+    authorVerified: resolveAuthorVerified(uid, currentUser.verified),
+    text: cleanText,
     likes: 0,
-    liked: false,
-    saved: false,
-    time: "hozir",
-    replies: []
-  };
+    createdAt: serverTimestamp(),
+    createdAtMs: nowMs
+  });
+  batch.update(postRef, { commentsCount: increment(1) });
+  await batch.commit();
+
+  // Bildirishnoma yaratish (o‘ziga o‘zi yubormaydi)
+  if (resolvedRecipientId && resolvedRecipientId !== uid) {
+    createNotification({
+      recipientId: resolvedRecipientId,
+      type: parentId ? 'reply' : 'comment',
+      actorId: uid,
+      actorName: authorName,
+      actorPhoto: cached?.photoUrl ?? currentUser.photoUrl ?? '',
+      actorInitials: extractInitials(authorName),
+      actorHandle: handle,
+      actorVerified: resolveAuthorVerified(uid, currentUser.verified),
+      postId: pid,
+      commentId: commentRef.id,
+      previewText: cleanText.slice(0, 200)
+    }).catch((err) => console.warn('[comment notification error]:', err));
+  }
+
+  return commentRef.id;
 }
 
-// ============================================================================
-// 8. AJRATILGAN (KASKAD) O‘CHIRISH
-// ============================================================================
-async function safeDeleteByQuery(colName, field, value) {
-  try {
-    const q = query(collection(db, colName), where(field, "==", String(value)));
-    const snap = await getDocs(q);
-    if (snap.empty) return 0;
-    const ops = snap.docs.map(d => (batch) => batch.delete(d.ref));
-    await commitBatchedOps(ops);
-    return snap.size;
-  } catch (err) {
-    console.warn(`[safeDeleteByQuery:${colName}]`, err?.message || err);
-    return 0;
+// =============================================================================
+// 10. TAHRIRLASH VA KASKAD O‘CHIRISH
+// =============================================================================
+async function updateText(colName, docId, newText) {
+  if (!isReady()) throw new Error('Firebase ulanmagan');
+  if (colName !== 'posts' && colName !== 'comments') {
+    throw new Error('Noto‘g‘ri kolleksiya nomi');
   }
+  const cleanText = String(newText || '').trim();
+  if (!cleanText) throw new Error('Matn bo‘sh bo‘lishi mumkin emas');
+
+  await updateDoc(doc(db, colName, String(docId)), {
+    text: cleanText,
+    updatedAt: serverTimestamp()
+  });
 }
 
 async function deletePostCascade(postId, authorId = null) {
-  if (!db || !postId) throw new Error("Post ID ko‘rsatilmagan");
-  await ensureAuthenticated();
-
+  if (!isReady()) throw new Error('Firebase ulanmagan');
   const pid = String(postId);
-  const postRef = doc(db, COL.POSTS, pid);
 
-  // Avval izohlarni tozalash (ruxsat cheklangan bo'lsa alohida uriniladi)
-  try {
-    const commentsSnap = await getDocs(
-      query(collection(db, COL.COMMENTS), where("postId", "==", pid))
-    );
-    if (!commentsSnap.empty) {
-      try {
-        await commitBatchedOps(commentsSnap.docs.map(d => (batch) => batch.delete(d.ref)));
-      } catch (_) {
-        await Promise.allSettled(commentsSnap.docs.map(d => deleteDoc(d.ref)));
-      }
-    }
-  } catch (err) {
-    console.warn("[deletePostCascade comments]:", err?.message || err);
+  const commentsSnap = await getDocs(
+    query(collection(db, COLLECTIONS.comments), where('postId', '==', pid))
+  );
+  const refsToDelete = commentsSnap.docs.map((d) => d.ref);
+  refsToDelete.push(doc(db, COLLECTIONS.posts, pid));
+
+  for (const chunk of chunkArray(refsToDelete)) {
+    const batch = writeBatch(db);
+    chunk.forEach((ref) => batch.delete(ref));
+    await batch.commit();
   }
 
-  // Asosiy post hujjatini o'chirish
-  await deleteDoc(postRef);
-
-  // Ikkilamchi kolleksiyalarni eng yaxshi urinish bilan tozalash
-  Promise.allSettled([
-    safeDeleteByQuery(COL.LIKES, "postId", pid),
-    safeDeleteByQuery(COL.SAVES, "postId", pid),
-    safeDeleteByQuery(COL.VIEWS, "postId", pid),
-    safeDeleteByQuery(COL.NOTIFICATIONS, "postId", pid)
-  ]).catch(() => {});
-
+  // Post muallifining postsCount qiymatini xavfsiz kamaytirish
   if (authorId) {
-    const userRef = doc(db, COL.USERS, String(authorId));
-    runTransaction(db, async (tx) => {
-      const us = await tx.get(userRef);
-      if (!us.exists()) return;
-      const cur = Math.max(0, Number(us.data()?.postsCount || 0));
-      tx.update(userRef, { postsCount: Math.max(0, cur - 1) });
-    }).catch(() => {});
+    try {
+      const userRef = doc(db, COLLECTIONS.users, String(authorId));
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(userRef);
+        if (!snap.exists()) return;
+        const curr = Math.max(0, Number(snap.data().postsCount || 0));
+        tx.update(userRef, { postsCount: Math.max(0, curr - 1) });
+      });
+    } catch (_) {}
   }
 
-  return true;
+  // O‘chirilgan postga tegishli eskirgan bildirishnomalarni tozalash (best-effort)
+  try {
+    const notifSnap = await getDocs(
+      query(collection(db, COLLECTIONS.notifications), where('postId', '==', pid))
+    );
+    for (const chunk of chunkArray(notifSnap.docs.map((d) => d.ref))) {
+      const batch = writeBatch(db);
+      chunk.forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
+  } catch (_) {}
 }
 
 async function deleteCommentCascade(postId, commentId) {
-  if (!db || !postId || !commentId) throw new Error("Ma’lumotlar to‘liq emas");
-  await ensureAuthenticated();
-
+  if (!isReady()) throw new Error('Firebase ulanmagan');
   const pid = String(postId);
-  const rootId = String(commentId);
+  const targetId = String(commentId);
 
-  const allSnap = await getDocs(
-    query(collection(db, COL.COMMENTS), where("postId", "==", pid))
+  const commentsSnap = await getDocs(
+    query(collection(db, COLLECTIONS.comments), where('postId', '==', pid))
   );
 
-  const existingIds = new Set(allSnap.docs.map(d => d.id));
-  if (!existingIds.has(rootId)) {
-    return { deletedCount: 0 };
-  }
+  const childrenMap = new Map();
+  const docRefs = new Map();
 
-  const childrenByParent = new Map();
-  for (const d of allSnap.docs) {
-    const parent = d.data()?.parentCommentId ? String(d.data().parentCommentId) : null;
-    if (!parent) continue;
-    if (!childrenByParent.has(parent)) childrenByParent.set(parent, []);
-    childrenByParent.get(parent).push(d.id);
-  }
-
-  const toDelete = new Set();
-  const queue = [rootId];
-  while (queue.length > 0) {
-    const curr = queue.shift();
-    if (toDelete.has(curr) || !existingIds.has(curr)) continue;
-    toDelete.add(curr);
-    for (const childId of (childrenByParent.get(curr) || [])) {
-      if (!toDelete.has(childId)) queue.push(childId);
+  commentsSnap.docs.forEach((d) => {
+    const id = String(d.id);
+    docRefs.set(id, d.ref);
+    const parentId = d.data().parentCommentId ? String(d.data().parentCommentId) : null;
+    if (parentId) {
+      if (!childrenMap.has(parentId)) childrenMap.set(parentId, []);
+      childrenMap.get(parentId).push(id);
     }
-  }
-
-  const deleteIds = Array.from(toDelete);
-  await commitBatchedOps(
-    deleteIds.map(id => (batch) => batch.delete(doc(db, COL.COMMENTS, id)))
-  );
-
-  const postRef = doc(db, COL.POSTS, pid);
-  await runTransaction(db, async (tx) => {
-    const postSnap = await tx.get(postRef);
-    if (!postSnap.exists()) return;
-    const current = Math.max(0, Number(postSnap.data()?.commentsCount || 0));
-    tx.update(postRef, { commentsCount: Math.max(0, current - deleteIds.length) });
-  }).catch(() => {});
-
-  // Ikkilamchi bildirishnoma va reaksiyalarni tozalash
-  Promise.allSettled(
-    deleteIds.flatMap(id => [
-      safeDeleteByQuery(COL.LIKES, "targetId", id),
-      safeDeleteByQuery(COL.SAVES, "targetId", id),
-      safeDeleteByQuery(COL.NOTIFICATIONS, "commentId", id)
-    ])
-  ).catch(() => {});
-
-  return { deletedCount: deleteIds.length };
-}
-
-// ============================================================================
-// 9. ATOMIK LIKE VA SAVE (TRANZAKSIYA BILAN)
-// ============================================================================
-async function toggleLikeAtomic(colName, targetId, actor, nextLiked, meta = {}) {
-  if (!db) throw new Error("Firebase ulanmagan");
-  await ensureAuthenticated();
-
-  if (colName !== COL.POSTS && colName !== COL.COMMENTS) {
-    throw new Error("Noto‘g‘ri kolleksiya nomi");
-  }
-  const tid = String(targetId || "").trim();
-  const uid = String(actor?.id || "").trim();
-  if (!tid || !uid) throw new Error("Foydalanuvchi yoki obyekt topilmadi");
-
-  const targetRef = doc(db, colName, tid);
-  const likeRef = doc(db, COL.LIKES, buildReactionDocId(colName, tid, uid));
-
-  const txResult = await runTransaction(db, async (tx) => {
-    const [targetSnap, likeSnap] = await Promise.all([
-      tx.get(targetRef),
-      tx.get(likeRef)
-    ]);
-
-    if (!targetSnap.exists()) {
-      throw new Error("Post yoki izoh topilmadi");
-    }
-
-    const tData = targetSnap.data() || {};
-    const currentLikes = Math.max(0, Number(tData.likesCount ?? tData.likes ?? 0));
-    const alreadyLiked = likeSnap.exists();
-    let finalLiked = alreadyLiked;
-    let finalCount = currentLikes;
-
-    if (nextLiked && !alreadyLiked) {
-      tx.set(likeRef, {
-        targetCollection: colName,
-        targetId: tid,
-        postId: String(meta.postId || (colName === COL.POSTS ? tid : tData.postId || "")),
-        userId: uid,
-        createdAt: serverTimestamp(),
-        createdAtMs: Date.now()
-      });
-      finalLiked = true;
-      finalCount = currentLikes + 1;
-      tx.update(targetRef, { likesCount: finalCount });
-    } else if (!nextLiked && alreadyLiked) {
-      tx.delete(likeRef);
-      finalLiked = false;
-      finalCount = Math.max(0, currentLikes - 1);
-      tx.update(targetRef, { likesCount: finalCount });
-    }
-
-    return {
-      liked: finalLiked,
-      likesCount: finalCount,
-      authorId: String(meta.recipientId || tData.authorId || ""),
-      postId: String(meta.postId || (colName === COL.POSTS ? tid : tData.postId || "")),
-      previewText: String(meta.previewText || tData.text || "")
-    };
   });
 
-  syncLikeNotification(colName, tid, actor, txResult.liked, {
-    recipientId: txResult.authorId,
-    postId: txResult.postId,
-    commentId: colName === COL.COMMENTS ? tid : (meta.commentId || null),
-    previewText: txResult.previewText
-  }).catch(err => console.warn("[Like notif error]:", err));
+  // BFS orqali barcha ichki javoblarni yig‘ish
+  const visited = new Set();
+  const queueIds = [targetId];
+  while (queueIds.length > 0) {
+    const curr = queueIds.shift();
+    if (visited.has(curr)) continue;
+    visited.add(curr);
+    const children = childrenMap.get(curr) || [];
+    children.forEach((cid) => {
+      if (!visited.has(cid)) queueIds.push(cid);
+    });
+  }
+
+  const refsToDelete = [];
+  visited.forEach((id) => {
+    if (docRefs.has(id)) refsToDelete.push(docRefs.get(id));
+  });
+  if (refsToDelete.length === 0) {
+    refsToDelete.push(doc(db, COLLECTIONS.comments, targetId));
+  }
+
+  for (const chunk of chunkArray(refsToDelete)) {
+    const batch = writeBatch(db);
+    chunk.forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+
+  const removedCount = refsToDelete.length;
+  const postRef = doc(db, COLLECTIONS.posts, pid);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(postRef);
+      if (!snap.exists()) return;
+      const curr = Math.max(0, Number(snap.data().commentsCount || 0));
+      tx.update(postRef, { commentsCount: Math.max(0, curr - removedCount) });
+    });
+  } catch (_) {}
+}
+
+// =============================================================================
+// 11. ATOMIK LIKE VA SAVE
+// =============================================================================
+async function toggleLikeAtomic(colName, targetId, currentUser, nextLiked, meta = {}) {
+  if (!isReady()) throw new Error('Firebase ulanmagan');
+  if (colName !== 'posts' && colName !== 'comments') {
+    throw new Error('Noto‘g‘ri kolleksiya nomi');
+  }
+
+  const userObj = typeof currentUser === 'object' && currentUser !== null
+    ? currentUser
+    : { id: String(currentUser || '') };
+  const uid = String(userObj.id || '');
+  const tid = String(targetId || '');
+  if (!uid || !tid) throw new Error('Foydalanuvchi yoki obyekt ID yo‘q');
+
+  const targetRef = doc(db, colName, tid);
+  const likeRef = doc(db, colName, tid, 'likes', uid);
+  const mirrorRef = doc(db, COLLECTIONS.users, uid, 'likedItems', `${colName}_${tid}`);
+
+  const txResult = await runTransaction(db, async (tx) => {
+    const targetSnap = await tx.get(targetRef);
+    if (!targetSnap.exists()) throw new Error('Obyekt topilmadi yoki o‘chirilgan');
+    const likeSnap = await tx.get(likeRef);
+
+    const currentLikes = Math.max(0, Number(targetSnap.data().likes ?? 0));
+    const alreadyLiked = likeSnap.exists();
+    const shouldLike = Boolean(nextLiked);
+
+    let newLikes = currentLikes;
+    let changedToLiked = false;
+
+    if (shouldLike && !alreadyLiked) {
+      newLikes = currentLikes + 1;
+      changedToLiked = true;
+      tx.set(likeRef, { userId: uid, createdAt: serverTimestamp() });
+      tx.update(targetRef, { likes: newLikes });
+    } else if (!shouldLike && alreadyLiked) {
+      newLikes = Math.max(0, currentLikes - 1);
+      tx.delete(likeRef);
+      tx.update(targetRef, { likes: newLikes });
+    }
+
+    return { liked: shouldLike, likesCount: newLikes, changedToLiked };
+  });
+
+  // Mahalliy reaksiya to‘plamini darhol yangilash
+  const key = `${colName}_${tid}`;
+  if (txResult.liked) userLikedKeys.add(key);
+  else userLikedKeys.delete(key);
+
+  // Tezkor sinxronizatsiya uchun users/{uid}/likedItems oynasi (best-effort)
+  try {
+    if (txResult.liked) {
+      await setDoc(mirrorRef, { colName, targetId: tid, createdAt: serverTimestamp() });
+    } else {
+      await deleteDoc(mirrorRef);
+    }
+  } catch (_) {}
+
+  // Like bosilganda bildirishnoma yuborish
+  if (txResult.changedToLiked && meta?.recipientId && String(meta.recipientId) !== uid) {
+    const cached = getCachedUser(uid);
+    const actorName = cached?.name || userObj.name || 'Foydalanuvchi';
+    createNotification({
+      recipientId: String(meta.recipientId),
+      type: 'like',
+      actorId: uid,
+      actorName,
+      actorPhoto: cached?.photoUrl ?? userObj.photoUrl ?? '',
+      actorInitials: extractInitials(actorName),
+      actorHandle: cached?.handle || userObj.handle || '',
+      actorVerified: resolveAuthorVerified(uid, userObj.verified),
+      postId: meta.postId ? String(meta.postId) : (colName === 'posts' ? tid : ''),
+      commentId: meta.commentId ? String(meta.commentId) : (colName === 'comments' ? tid : ''),
+      previewText: String(meta.previewText || '').slice(0, 200)
+    }).catch((err) => console.warn('[like notification error]:', err));
+  }
 
   return { liked: txResult.liked, likesCount: txResult.likesCount };
 }
 
 async function toggleSaveAtomic(colName, targetId, userId, nextSaved) {
-  if (!db) throw new Error("Firebase ulanmagan");
-  await ensureAuthenticated();
-
-  if (colName !== COL.POSTS && colName !== COL.COMMENTS) {
-    throw new Error("Noto‘g‘ri kolleksiya nomi");
+  if (!isReady()) throw new Error('Firebase ulanmagan');
+  if (colName !== 'posts' && colName !== 'comments') {
+    throw new Error('Noto‘g‘ri kolleksiya nomi');
   }
-  const tid = String(targetId || "").trim();
-  const uid = String(userId || "").trim();
-  if (!tid || !uid) throw new Error("Foydalanuvchi yoki obyekt topilmadi");
 
-  const targetRef = doc(db, colName, tid);
-  const saveRef = doc(db, COL.SAVES, buildReactionDocId(colName, tid, uid));
+  const uid = String(userId || '');
+  const tid = String(targetId || '');
+  if (!uid || !tid) throw new Error('Foydalanuvchi yoki obyekt ID yo‘q');
 
-  return runTransaction(db, async (tx) => {
-    const [targetSnap, saveSnap] = await Promise.all([
-      tx.get(targetRef),
-      tx.get(saveRef)
-    ]);
+  const shouldSave = Boolean(nextSaved);
+  const saveRef = doc(db, colName, tid, 'saves', uid);
+  const mirrorRef = doc(db, COLLECTIONS.users, uid, 'savedItems', `${colName}_${tid}`);
 
-    if (!targetSnap.exists()) {
-      throw new Error("Post yoki izoh topilmadi");
+  if (shouldSave) {
+    await setDoc(saveRef, { userId: uid, createdAt: serverTimestamp() });
+  } else {
+    await deleteDoc(saveRef);
+  }
+
+  const key = `${colName}_${tid}`;
+  if (shouldSave) userSavedKeys.add(key);
+  else userSavedKeys.delete(key);
+
+  try {
+    if (shouldSave) {
+      await setDoc(mirrorRef, { colName, targetId: tid, createdAt: serverTimestamp() });
+    } else {
+      await deleteDoc(mirrorRef);
     }
+  } catch (_) {}
 
-    const tData = targetSnap.data() || {};
-    const currentSaves = Math.max(0, Number(tData.savesCount ?? 0));
-    const alreadySaved = saveSnap.exists();
-    let finalSaved = alreadySaved;
-
-    if (nextSaved && !alreadySaved) {
-      tx.set(saveRef, {
-        targetCollection: colName,
-        targetId: tid,
-        postId: String(colName === COL.POSTS ? tid : tData.postId || ""),
-        userId: uid,
-        createdAt: serverTimestamp(),
-        createdAtMs: Date.now()
-      });
-      tx.update(targetRef, { savesCount: currentSaves + 1 });
-      finalSaved = true;
-    } else if (!nextSaved && alreadySaved) {
-      tx.delete(saveRef);
-      tx.update(targetRef, { savesCount: Math.max(0, currentSaves - 1) });
-      finalSaved = false;
-    }
-
-    return { saved: finalSaved };
-  });
+  return { saved: shouldSave };
 }
 
-// ============================================================================
-// 10. REALTIME BILDIRISHNOMALAR (notifications kolleksiyasi)
-// ============================================================================
-function buildLikeNotifId(colName, targetId, actorId) {
-  return `like_${safeKey(colName)}_${safeKey(targetId)}_${safeKey(actorId)}`;
-}
+// =============================================================================
+// 12. BILDIRISHNOMALAR (index.html VA notification.html BILAN TO‘LIQ SINXRON)
+// =============================================================================
+async function createNotification(payload = {}) {
+  if (!isReady()) return null;
 
-function buildFollowNotifId(recipientId, actorId) {
-  return `follow_${safeKey(recipientId)}_${safeKey(actorId)}`;
-}
+  const recipientId = String(payload.recipientId || '');
+  const actorId = String(payload.actorId ?? payload.senderId ?? '');
+  if (!recipientId || !actorId || recipientId === actorId) return null;
 
-function mapNotificationDoc(snap) {
-  const data = snap.data() || {};
-  return {
-    id: snap.id,
-    ...data,
-    createdAtMs: toTimestampMs(data),
-    isRead: Boolean(data.isRead)
-  };
-}
+  const type = String(payload.type || 'like');
+  const postId = payload.postId ? String(payload.postId) : '';
+  const commentId = payload.commentId ? String(payload.commentId) : '';
+  const actorName = String(payload.actorName ?? payload.senderName ?? 'Foydalanuvchi').trim() || 'Foydalanuvchi';
+  const actorPhoto = String(payload.actorPhoto ?? payload.senderAvatar ?? '');
+  const actorInitials = payload.actorInitials || extractInitials(actorName);
+  const actorHandle = String(payload.actorHandle ?? payload.senderHandle ?? '');
+  const actorVerified = Boolean(payload.actorVerified ?? payload.senderVerified ?? resolveAuthorVerified(actorId));
+  const previewText = String(payload.previewText || '').slice(0, 200);
+  const nowMs = Date.now();
 
-async function createNotification({
-  recipientId,
-  actor,
-  type,
-  postId = null,
-  commentId = null,
-  parentCommentId = null,
-  previewText = "",
-  docId = null
-}) {
-  if (!db) return null;
-  const toId = String(recipientId || "").trim();
-  const fromId = String(actor?.id || "").trim();
-
-  if (!toId || !fromId || toId === fromId) return null;
-  if (!NOTIF_ALLOWED_TYPES.has(type)) return null;
-
-  const actorName = String(actor?.name || "Foydalanuvchi").trim();
-  const payload = {
-    recipientId: toId,
+  const docData = {
+    recipientId,
     type,
-    actorId: fromId,
+    actorId,
     actorName,
-    actorHandle: String(actor?.handle || ""),
-    actorPhoto: String(actor?.photoUrl || ""),
-    actorInitials: String(actor?.initials || extractInitials(actorName)),
-    postId: postId ? String(postId) : null,
-    commentId: commentId ? String(commentId) : null,
-    parentCommentId: parentCommentId ? String(parentCommentId) : null,
-    previewText: truncateText(previewText),
+    actorPhoto,
+    actorInitials,
+    actorHandle,
+    actorVerified,
+    postId,
+    commentId,
+    previewText,
     isRead: false,
+    read: false,
     createdAt: serverTimestamp(),
-    createdAtMs: Date.now()
+    createdAtMs: nowMs
   };
 
-  if (docId) {
-    const ref = doc(db, COL.NOTIFICATIONS, safeKey(docId));
-    await setDoc(ref, payload);
-    return ref.id;
+  // Like va Follow uchun takroriy spam oldini oluvchi deterministik ID
+  if (type === 'like') {
+    const safeId = `like_${postId || 'none'}_${commentId || 'post'}_${actorId}`.replace(/[^\w-]/g, '_');
+    await setDoc(doc(db, COLLECTIONS.notifications, safeId), docData);
+    return safeId;
+  }
+  if (type === 'follow') {
+    const safeId = `follow_${recipientId}_${actorId}`.replace(/[^\w-]/g, '_');
+    await setDoc(doc(db, COLLECTIONS.notifications, safeId), docData);
+    return safeId;
   }
 
-  const ref = await addDoc(collection(db, COL.NOTIFICATIONS), payload);
+  const ref = await addDoc(collection(db, COLLECTIONS.notifications), docData);
   return ref.id;
 }
 
-async function deleteNotificationById(notifId) {
-  if (!db) return false;
-  const id = String(notifId || "").trim();
-  if (!id) return false;
-  await deleteDoc(doc(db, COL.NOTIFICATIONS, safeKey(id)));
-  return true;
-}
+// Muhim: 4 ta rasmiy parametr (index.html fallback `.length >= 4` bilan to‘g‘ri ishlashi uchun)
+function subscribeNotifications(recipientId, maxItems, onUpdate, onError) {
+  let limitCount = 50;
+  let updateCb = onUpdate;
+  let errorCb = onError;
 
-async function syncLikeNotification(colName, targetId, actor, nextLiked, meta = {}) {
-  const recipientId = meta.recipientId;
-  if (!recipientId || !actor?.id || String(recipientId) === String(actor.id)) return;
-
-  const notifId = buildLikeNotifId(colName, targetId, actor.id);
-  if (nextLiked) {
-    await createNotification({
-      recipientId,
-      actor,
-      type: "like",
-      postId: meta.postId || (colName === COL.POSTS ? targetId : null),
-      commentId: colName === COL.COMMENTS ? targetId : (meta.commentId || null),
-      previewText: meta.previewText || "",
-      docId: notifId
-    });
-  } else {
-    await deleteNotificationById(notifId);
+  // Ham 3-parametrli, ham 4-parametrli chaqiruvlarni qo‘llab-quvvatlash
+  if (typeof maxItems === 'function') {
+    updateCb = maxItems;
+    errorCb = onUpdate;
+  } else if (Number.isFinite(Number(maxItems))) {
+    limitCount = Math.max(1, Math.min(200, Number(maxItems)));
   }
-}
 
-async function syncFollowNotification(recipientId, actor, isFollowing) {
-  if (!recipientId || !actor?.id || String(recipientId) === String(actor.id)) return;
-
-  const notifId = buildFollowNotifId(recipientId, actor.id);
-  if (isFollowing) {
-    await createNotification({
-      recipientId,
-      actor,
-      type: "follow",
-      docId: notifId
-    });
-  } else {
-    await deleteNotificationById(notifId);
-  }
-}
-
-function subscribeNotifications(recipientId, maxItems = 50, onUpdate, onError) {
-  if (!db) return () => {};
-  const uid = String(recipientId || "").trim();
-  if (!uid) {
-    if (typeof onUpdate === "function") onUpdate([]);
+  if (!isReady() || !recipientId) {
+    errorCb?.(new Error('Firebase ulanmagan yoki recipientId yo‘q'));
     return () => {};
   }
 
-  const q = query(
-    collection(db, COL.NOTIFICATIONS),
-    where("recipientId", "==", uid),
-    orderBy("createdAtMs", "desc"),
-    limit(Math.max(1, Math.min(Number(maxItems) || 50, 100)))
+  const uid = String(recipientId);
+  let latestDocs = null;
+  let usedFallback = false;
+  let unsubQuery = null;
+
+  const emit = () => {
+    if (!latestDocs) return;
+    let items = latestDocs.map(normalizeNotification);
+    if (usedFallback) {
+      items.sort((a, b) => b.createdAtMs - a.createdAtMs);
+      items = items.slice(0, limitCount);
+    }
+    updateCb?.(items);
+    warmUsersCache(items.map((n) => n.actorId), emit);
+  };
+
+  const reactionListener = () => emit();
+  reactionSubscribers.add(reactionListener);
+
+  const startFallbackListener = () => {
+    usedFallback = true;
+    const fbQ = query(
+      collection(db, COLLECTIONS.notifications),
+      where('recipientId', '==', uid)
+    );
+    unsubQuery = onSnapshot(
+      fbQ,
+      (snap) => {
+        latestDocs = snap.docs;
+        emit();
+      },
+      (err) => {
+        console.error('[subscribeNotifications fallback error]:', err);
+        errorCb?.(err);
+      }
+    );
+  };
+
+  const indexedQ = query(
+    collection(db, COLLECTIONS.notifications),
+    where('recipientId', '==', uid),
+    orderBy('createdAt', 'desc'),
+    limit(limitCount)
   );
 
-  return onSnapshot(
-    q,
+  unsubQuery = onSnapshot(
+    indexedQ,
     (snap) => {
-      const items = snap.docs.map(mapNotificationDoc);
-      safeStorage.setJSON(`${NOTIF_STORAGE_PREFIX}${uid}`, items);
-      if (typeof onUpdate === "function") onUpdate(items);
+      latestDocs = snap.docs;
+      emit();
     },
     (err) => {
-      console.error("[subscribeNotifications error]:", err);
-      if (typeof onError === "function") onError(err);
+      if (err?.code === 'failed-precondition' && !usedFallback) {
+        console.warn('[Firestore index tavsiya etiladi — notifications(recipientId, createdAt)]:', err.message);
+        if (typeof unsubQuery === 'function') unsubQuery();
+        startFallbackListener();
+        return;
+      }
+      console.error('[subscribeNotifications error]:', err);
+      errorCb?.(err);
     }
   );
+
+  return () => {
+    reactionSubscribers.delete(reactionListener);
+    if (typeof unsubQuery === 'function') unsubQuery();
+  };
 }
 
-function subscribeUnreadNotificationsCount(recipientId, onCount, onError) {
-  if (!db) return () => {};
-  const uid = String(recipientId || "").trim();
-  if (!uid) {
-    if (typeof onCount === "function") onCount(0);
+function subscribeUnreadNotificationsCount(recipientId, onUpdate, onError) {
+  if (!isReady() || !recipientId) {
+    onError?.(new Error('Firebase ulanmagan yoki recipientId yo‘q'));
     return () => {};
   }
 
+  const uid = String(recipientId);
   const q = query(
-    collection(db, COL.NOTIFICATIONS),
-    where("recipientId", "==", uid),
-    where("isRead", "==", false),
-    limit(100)
+    collection(db, COLLECTIONS.notifications),
+    where('recipientId', '==', uid),
+    where('isRead', '==', false)
   );
 
   return onSnapshot(
     q,
     (snap) => {
-      if (typeof onCount === "function") onCount(snap.size);
+      const items = snap.docs.map(normalizeNotification).sort((a, b) => b.createdAtMs - a.createdAtMs);
+      const count = items.length;
+      const latest = items[0] || null;
+      onUpdate?.({ count, unreadCount: count, latest });
     },
     (err) => {
-      console.error("[subscribeUnreadNotificationsCount error]:", err);
-      if (typeof onError === "function") onError(err);
+      console.error('[subscribeUnreadNotificationsCount error]:', err);
+      onError?.(err);
     }
   );
 }
 
 async function markNotificationsRead(recipientId, ids = []) {
-  if (!db) return 0;
-  await ensureAuthenticated();
+  if (!isReady() || !Array.isArray(ids) || ids.length === 0) return;
+  const uniqueIds = Array.from(new Set(ids.map((id) => String(id || '')).filter(Boolean)));
+  if (uniqueIds.length === 0) return;
 
-  const uid = String(recipientId || "").trim();
-  const uniqueIds = Array.from(new Set(
-    (Array.isArray(ids) ? ids : []).map(id => String(id || "").trim()).filter(Boolean)
-  ));
-  if (!uid || !uniqueIds.length) return 0;
+  const updatePayload = {
+    isRead: true,
+    read: true,
+    readAt: serverTimestamp()
+  };
 
-  const results = await Promise.allSettled(
-    uniqueIds.map(id =>
-      updateDoc(doc(db, COL.NOTIFICATIONS, id), {
-        isRead: true,
-        readAt: serverTimestamp()
-      })
-    )
-  );
-
-  const realErr = results.find(
-    r => r.status === "rejected" && r.reason?.code !== "not-found"
-  );
-  if (realErr && results.every(r => r.status === "rejected")) {
-    throw realErr.reason;
+  for (const chunk of chunkArray(uniqueIds)) {
+    try {
+      const batch = writeBatch(db);
+      chunk.forEach((id) => {
+        batch.update(doc(db, COLLECTIONS.notifications, id), updatePayload);
+      });
+      await batch.commit();
+    } catch (_) {
+      // Agar biror hujjat allaqachon o‘chirilgan bo‘lsa, qolganlarini xavfsiz yangilaymiz
+      await Promise.allSettled(
+        chunk.map((id) => updateDoc(doc(db, COLLECTIONS.notifications, id), updatePayload))
+      );
+    }
   }
-
-  return results.filter(r => r.status === "fulfilled").length;
 }
 
 async function markAllNotificationsRead(recipientId) {
-  if (!db) return 0;
-  await ensureAuthenticated();
+  if (!isReady() || !recipientId) return;
+  const uid = String(recipientId);
 
-  const uid = String(recipientId || "").trim();
-  if (!uid) return 0;
-
-  const q = query(
-    collection(db, COL.NOTIFICATIONS),
-    where("recipientId", "==", uid),
-    where("isRead", "==", false)
-  );
-  const snap = await getDocs(q);
-  if (snap.empty) return 0;
-
-  await commitBatchedOps(
-    snap.docs.map(d => (batch) => {
-      batch.update(d.ref, {
-        isRead: true,
-        readAt: serverTimestamp()
-      });
-    })
+  const snap = await getDocs(
+    query(
+      collection(db, COLLECTIONS.notifications),
+      where('recipientId', '==', uid),
+      where('isRead', '==', false)
+    )
   );
 
-  return snap.size;
+  if (snap.empty) return;
+  const updatePayload = {
+    isRead: true,
+    read: true,
+    readAt: serverTimestamp()
+  };
+
+  for (const chunk of chunkArray(snap.docs.map((d) => d.ref))) {
+    const batch = writeBatch(db);
+    chunk.forEach((ref) => batch.update(ref, updatePayload));
+    await batch.commit();
+  }
+}
+
+async function deleteNotificationById(notifId) {
+  if (!isReady() || !notifId) return;
+  await deleteDoc(doc(db, COLLECTIONS.notifications, String(notifId)));
 }
 
 async function clearAllNotifications(recipientId) {
-  if (!db) return 0;
-  await ensureAuthenticated();
+  if (!isReady() || !recipientId) return;
+  const uid = String(recipientId);
 
-  const uid = String(recipientId || "").trim();
-  if (!uid) return 0;
-
-  const q = query(
-    collection(db, COL.NOTIFICATIONS),
-    where("recipientId", "==", uid)
-  );
-  const snap = await getDocs(q);
-  if (snap.empty) return 0;
-
-  await commitBatchedOps(
-    snap.docs.map(d => (batch) => batch.delete(d.ref))
+  const snap = await getDocs(
+    query(collection(db, COLLECTIONS.notifications), where('recipientId', '==', uid))
   );
 
-  safeStorage.setJSON(`${NOTIF_STORAGE_PREFIX}${uid}`, []);
-  return snap.size;
+  if (snap.empty) return;
+  for (const chunk of chunkArray(snap.docs.map((d) => d.ref))) {
+    const batch = writeBatch(db);
+    chunk.forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
 }
 
 
-// ============================================================================
-// 11. GLOBAL EKSPORT VA ISHGA TUSHIRISH
-// ============================================================================
-window.LentaBackend = {
-  // Holat va Auth
+// =============================================================================
+// 13. GLOBAL OBYEKT VA ISHGA TUSHIRISH
+// =============================================================================
+const LentaBackend = {
   isReady,
-  getAuthUser,
-  ensureAuthenticated,
-
-  // Yordamchilar
   safeStorage,
   extractInitials,
   formatCount,
   formatRelativeTime,
   getCachedUser,
   setCachedUserVerified,
-
-  // Foydalanuvchilar
   syncUser,
-
-  // Postlar
   subscribePosts,
   fetchMorePosts,
   fetchPostById,
   subscribeSinglePost,
-  createPost,
-  updateText,
   recordUniqueView,
-
-  // Izohlar
+  createPost,
   subscribePostComments,
   createComment,
-
-  // O'chirish
+  updateText,
   deletePostCascade,
   deleteCommentCascade,
-
-  // Atomik reaksiyalar
   toggleLikeAtomic,
   toggleSaveAtomic,
-
-  // Bildirishnomalar
   createNotification,
-  deleteNotificationById,
-  syncLikeNotification,
-  syncFollowNotification,
   subscribeNotifications,
   subscribeUnreadNotificationsCount,
   markNotificationsRead,
   markAllNotificationsRead,
-  clearAllNotifications
+  deleteNotificationById,
+  clearAllNotifications,
+  getDb: () => db,
+  getAuth: () => auth
 };
 
-async function initFirebaseCore() {
-  try {
-    app = initializeApp(firebaseConfig);
+async function initFirebase() {
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    if (isPlaceholderConfig(FIREBASE_CONFIG)) {
+      throw new Error('FIREBASE_CONFIG to‘ldirilmagan. Eski firebase-core.js dagi kalitlaringizni qo‘ying.');
+    }
+
+    app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
     auth = getAuth(app);
     db = getFirestore(app);
 
-    await ensureAuthenticated();
+    // Telegram initData orqali custom token kirish (timeout bilan, sahifani bloklamaydi)
+    await tryTelegramCustomAuth();
+    await waitInitialAuthState();
 
-    isInitialized = true;
-    window.dispatchEvent(new Event("lenta-firebase-ready"));
-  } catch (err) {
-    console.error("[firebase-core init error]:", err);
-    isInitialized = false;
-    window.dispatchEvent(new Event("lenta-firebase-error"));
-  }
+    ready = true;
+    window.LentaBackend = LentaBackend;
+    window.dispatchEvent(new CustomEvent('lenta-firebase-ready'));
+    return LentaBackend;
+  })();
+
+  return initPromise;
 }
 
-initFirebaseCore();
+window.addEventListener('beforeunload', () => {
+  stopUserReactionsListeners();
+  reactionSubscribers.clear();
+});
+
+initFirebase().catch((err) => {
+  ready = false;
+  console.error('[Lenta Firebase init error]:', err);
+  window.dispatchEvent(new CustomEvent('lenta-firebase-error', { detail: err }));
+});
+
+export {
+  LentaBackend,
+  isReady,
+  safeStorage,
+  extractInitials,
+  formatCount,
+  formatRelativeTime,
+  getCachedUser,
+  setCachedUserVerified,
+  syncUser,
+  subscribePosts,
+  fetchMorePosts,
+  fetchPostById,
+  subscribeSinglePost,
+  recordUniqueView,
+  createPost,
+  subscribePostComments,
+  createComment,
+  updateText,
+  deletePostCascade,
+  deleteCommentCascade,
+  toggleLikeAtomic,
+  toggleSaveAtomic,
+  createNotification,
+  subscribeNotifications,
+  subscribeUnreadNotificationsCount,
+  markNotificationsRead,
+  markAllNotificationsRead,
+  deleteNotificationById,
+  clearAllNotifications
+};
