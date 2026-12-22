@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="uz" class="dark">
 <head>
@@ -32,6 +31,35 @@
       -webkit-backdrop-filter: blur(28px) saturate(180%);
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 14px 34px rgba(0, 0, 0, 0.92);
+    }
+    .nav-badge {
+      position: absolute;
+      top: 4px;
+      left: calc(50% + 2px);
+      min-width: 17px;
+      height: 17px;
+      padding: 0 4.5px;
+      border-radius: 9999px;
+      background-color: #ff2d55;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid #18181c;
+      box-shadow: 0 2px 8px rgba(255, 45, 85, 0.45);
+      pointer-events: none;
+      z-index: 2;
+    }
+    @keyframes badgePop {
+      0% { transform: scale(0.6); }
+      60% { transform: scale(1.18); }
+      100% { transform: scale(1); }
+    }
+    .nav-badge-pop {
+      animation: badgePop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
     }
     .half-sheet {
       background: rgba(16, 16, 20, 0.96);
@@ -497,6 +525,37 @@
     </div>
   </div>
 
+  <!-- REALTIME BILDIRISHNOMA OGOHLANTIRISH BANNERI -->
+  <div
+    id="notifLiveAlert"
+    onclick="openNotificationsPage()"
+    class="fixed top-[74px] left-4 right-4 z-[78] hidden mx-auto max-w-sm cursor-pointer animate-slide-up"
+  >
+    <div class="bg-[#1c1c1e]/95 backdrop-blur-xl border border-white/[0.16] shadow-[0_14px_34px_rgba(0,0,0,0.9)] rounded-[22px] px-3.5 py-2.5 flex items-center gap-3">
+      <div class="w-9 h-9 rounded-full bg-[#ff2d55]/20 text-[#ff2d55] flex items-center justify-center shrink-0">
+        <svg class="w-[18px] h-[18px]" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M5.85 3.5a.75.75 0 0 0-1.117-1 9.719 9.719 0 0 0-2.348 4.876.75.75 0 0 0 1.479.248A8.219 8.219 0 0 1 5.85 3.5ZM19.267 2.5a.75.75 0 1 0-1.118 1 8.22 8.22 0 0 1 1.987 4.124.75.75 0 0 0 1.48-.248A9.72 9.72 0 0 0 19.266 2.5Z" />
+          <path fill-rule="evenodd" d="M12 2.25A6.75 6.75 0 0 0 5.25 9v.75a8.217 8.217 0 0 1-2.119 5.52.75.75 0 0 0 .298 1.206c1.544.57 3.16.99 4.831 1.243a3.75 3.75 0 1 0 7.48 0 24.583 24.583 0 0 0 4.83-1.244.75.75 0 0 0 .298-1.205 8.217 8.217 0 0 1-2.118-5.52V9A6.75 6.75 0 0 0 12 2.25ZM9.75 18c0-.034 0-.067.002-.1a25.05 25.05 0 0 0 4.496 0l.002.1a2.25 2.25 0 1 1-4.5 0Z" clip-rule="evenodd" />
+        </svg>
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="text-[13px] font-bold text-white leading-tight">Bildirishnoma</div>
+        <div id="notifLiveAlertText" class="text-[12.5px] text-[#d1d1d6] truncate mt-0.5"></div>
+      </div>
+      <span class="px-2.5 py-1 rounded-full bg-white text-black text-[11px] font-bold shrink-0">Ko‘rish</span>
+      <button
+        type="button"
+        onclick="event.stopPropagation(); hideLiveNotificationAlert()"
+        aria-label="Yopish"
+        class="p-1 rounded-full text-[#8e8e93] hover:text-white hover:bg-white/10 transition shrink-0"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
   <div id="toast" class="fixed top-[136px] left-1/2 -translate-x-1/2 z-[80] hidden px-4 py-2 rounded-full bg-white text-black text-[13px] font-semibold shadow-lg text-center max-w-[90vw]">
     Havola nusxalandi
   </div>
@@ -519,10 +578,7 @@
       try { tg?.HapticFeedback?.impactOccurred(type); } catch (e) {}
     }
 
-    const NOTIF_PREFIX = 'lenta_notifications_user_';
-    const NOTIF_EVENT = 'lenta_notifs_updated';
-
-    // Xavfsiz Storage yordamchisi (firebase-core yuklanmasidan oldin ham xavfsiz ishlaydi)
+    // Xavfsiz Storage yordamchisi
     const fallbackMem = new Map();
     const store = {
       getJSON(key, fallback) {
@@ -605,40 +661,22 @@
       `;
     }
 
-    function saveUserDirectory(user, preserveVerified = false) {
-      if (!user || !user.id) return;
-      const dir = store.getJSON('lenta_users_v1', {});
-      const prev = dir[user.id] || {};
-      dir[user.id] = {
-        ...prev,
-        ...user,
-        verified: (preserveVerified && typeof prev.verified === 'boolean')
-          ? prev.verified
-          : Boolean(user.verified)
-      };
-      store.setJSON('lenta_users_v1', dir);
-    }
-
     function getCurrentUser() {
-      const dir = store.getJSON('lenta_users_v1', {});
       const u = tg?.initDataUnsafe?.user;
       if (u && u.id) {
-        const id = String(u.id);
-        const prev = dir[id] || {};
         const name = [u.first_name, u.last_name].filter(Boolean).join(' ').trim() || 'Foydalanuvchi';
         const userObj = {
-          id,
+          id: String(u.id),
           name,
           firstName: u.first_name || name.split(' ')[0],
-          handle: u.username ? `@${u.username}` : `@id${id}`,
+          handle: u.username ? `@${u.username}` : `@id${u.id}`,
           photoUrl: u.photo_url || '',
           initials: safeExtractInitials(name),
-          verified: typeof prev.verified === 'boolean' ? prev.verified : false
+          verified: false
         };
-        saveUserDirectory(userObj, true);
+        saveUserDirectory(userObj);
         return userObj;
       }
-      const prevLocal = dir['tg_local_user'] || {};
       const fallback = {
         id: 'tg_local_user',
         name: 'Foydalanuvchi',
@@ -646,13 +684,18 @@
         handle: '@user',
         photoUrl: '',
         initials: 'U',
-        verified: typeof prevLocal.verified === 'boolean' ? prevLocal.verified : false
+        verified: false
       };
-      saveUserDirectory(fallback, true);
+      saveUserDirectory(fallback);
       return fallback;
     }
 
-    // Foydalanuvchining verified holatini har doim asosiy manbadan aniqlash
+    function saveUserDirectory(user) {
+      const dir = store.getJSON('lenta_users_v1', {});
+      dir[user.id] = { ...(dir[user.id] || {}), ...user };
+      store.setJSON('lenta_users_v1', dir);
+    }
+
     function resolveVerifiedStatus(authorId, fallbackVerified = false) {
       const cached = window.LentaBackend?.getCachedUser(authorId);
       if (cached && typeof cached.verified === 'boolean') return cached.verified;
@@ -674,6 +717,12 @@
     let feedHasMore = false;
     let isLoadingMoreFeed = false;
     let unsubFeedListener = null;
+
+    // Bildirishnomalar holati
+    let unreadNotificationsCount = 0;
+    let hasLoadedUnreadOnce = false;
+    let hasLiveNotifSubscription = false;
+    let unsubUnreadNotifListener = null;
 
     let activePostId = null;
     let activeDetailPost = null;
@@ -735,7 +784,6 @@
       store.setJSON('lenta_posts_v1', list);
     }
 
-    // Mahalliy va Firestore postlarini yo‘qotmasdan birlashtirish
     function getMergedPosts() {
       if (appMode !== 'firebase') {
         return getLocalPosts();
@@ -759,58 +807,209 @@
 
     
     // =========================================================================
-    // BILDIRISHNOMALAR VA O‘QILMAGANLAR NISHONI (notification.html bilan sinxron)
+    // BILDIRISHNOMA HISOBLAGICHI VA REALTIME OGOHLANTIRISH
     // =========================================================================
-    function getNotifStorageKey(uid = currentUser?.id) {
-      return uid ? `${NOTIF_PREFIX}${uid}` : '';
+    function formatBadgeCount(count) {
+      const n = Math.max(0, Math.floor(Number(count) || 0));
+      return n > 99 ? '99+' : String(n);
     }
 
-    function getUnreadNotifCount() {
-      const key = getNotifStorageKey();
-      if (!key) return 0;
+    function getLocalUnreadNotificationsCount(userId = currentUser.id) {
+      const key = `lenta_notifications_user_${userId}`;
       const list = store.getJSON(key, []);
       if (!Array.isArray(list)) return 0;
-      return list.filter(
-        n => n && (!n.recipientId || String(n.recipientId) === String(currentUser.id)) && !n.isRead
-      ).length;
+      return list.filter(item => item && item.isRead !== true && item.read !== true).length;
     }
 
+    function updateUnreadBadgeUI(count, { animate = false } = {}) {
+      const safeCount = Math.max(0, Math.floor(Number(count) || 0));
+      const notifLink = document.getElementById('navNotificationsLink');
+      if (!notifLink) return;
+
+      let badge = document.getElementById('navNotifBadge');
+      if (safeCount <= 0) {
+        if (badge) badge.remove();
+        notifLink.setAttribute('aria-label', 'Bildirishnomalar');
+        return;
+      }
+
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.id = 'navNotifBadge';
+        badge.className = 'nav-badge';
+        notifLink.appendChild(badge);
+      }
+
+      badge.textContent = formatBadgeCount(safeCount);
+      notifLink.setAttribute('aria-label', `Bildirishnomalar (${safeCount} ta o‘qilmagan)`);
+
+      if (animate) {
+        badge.classList.remove('nav-badge-pop');
+        void badge.offsetWidth;
+        badge.classList.add('nav-badge-pop');
+      }
+    }
+
+    function showLiveNotificationAlert(message) {
+      const banner = document.getElementById('notifLiveAlert');
+      const textEl = document.getElementById('notifLiveAlertText');
+      if (!banner || !textEl) return;
+      textEl.textContent = message;
+      banner.classList.remove('hidden');
+      haptic('light');
+      clearTimeout(banner._timer);
+      banner._timer = setTimeout(() => banner.classList.add('hidden'), 4500);
+    }
+
+    function hideLiveNotificationAlert() {
+      const banner = document.getElementById('notifLiveAlert');
+      if (!banner) return;
+      clearTimeout(banner._timer);
+      banner.classList.add('hidden');
+    }
+
+    function openNotificationsPage() {
+      haptic('light');
+      hideLiveNotificationAlert();
+      window.location.href = 'notification.html';
+    }
+
+    function applyUnreadNotificationsCount(rawCount, latestItem = null, { fromInitialLoad = false } = {}) {
+      const nextCount = Math.max(0, Math.floor(Number(rawCount) || 0));
+      const prevCount = unreadNotificationsCount;
+      const shouldAlert = !fromInitialLoad && hasLoadedUnreadOnce && nextCount > prevCount;
+
+      unreadNotificationsCount = nextCount;
+      hasLoadedUnreadOnce = true;
+
+      updateUnreadBadgeUI(nextCount, { animate: shouldAlert });
+
+      if (nextCount === 0) {
+        hideLiveNotificationAlert();
+        return;
+      }
+
+      if (shouldAlert) {
+        const delta = nextCount - prevCount;
+        let msg = delta === 1 ? 'Yangi bildirishnoma keldi' : `${delta} ta yangi bildirishnoma keldi`;
+        if (latestItem && latestItem.actorName) {
+          if (latestItem.type === 'like') msg = `${latestItem.actorName} like bosdi`;
+          else if (latestItem.type === 'reply') msg = `${latestItem.actorName} javob yozdi`;
+          else msg = `${latestItem.actorName} sizga bildirishnoma yubordi`;
+        }
+        showLiveNotificationAlert(msg);
+      }
+    }
+
+    function cleanupNotificationsListener() {
+      if (typeof unsubUnreadNotifListener === 'function') {
+        unsubUnreadNotifListener();
+        unsubUnreadNotifListener = null;
+      }
+      hasLiveNotifSubscription = false;
+    }
+
+    function refreshUnreadBadgeIfLocal() {
+      if (appMode !== 'firebase' || !hasLiveNotifSubscription) {
+        applyUnreadNotificationsCount(
+          getLocalUnreadNotificationsCount(),
+          null,
+          { fromInitialLoad: !hasLoadedUnreadOnce }
+        );
+      }
+    }
+
+    function startNotificationsSubscription() {
+      cleanupNotificationsListener();
+      hasLoadedUnreadOnce = false;
+
+      const backend = window.LentaBackend;
+      if (!backend?.isReady()) {
+        applyUnreadNotificationsCount(getLocalUnreadNotificationsCount(), null, { fromInitialLoad: true });
+        return;
+      }
+
+      // 1-usul: yengil o‘qilmaganlar soni listeneri
+      if (typeof backend.subscribeUnreadNotificationsCount === 'function') {
+        try {
+          const unsub = backend.subscribeUnreadNotificationsCount(
+            currentUser.id,
+            (payload) => {
+              hasLiveNotifSubscription = true;
+              const rawCount = typeof payload === 'number'
+                ? payload
+                : (payload?.unreadCount ?? payload?.count ?? 0);
+              const latestItem = (payload && typeof payload === 'object' && payload.latest) ? payload.latest : null;
+              applyUnreadNotificationsCount(rawCount, latestItem);
+            },
+            (err) => {
+              hasLiveNotifSubscription = false;
+              console.warn('[Unread notifications error]:', err);
+              applyUnreadNotificationsCount(getLocalUnreadNotificationsCount(), null, { fromInitialLoad: !hasLoadedUnreadOnce });
+            }
+          );
+          if (typeof unsub === 'function') {
+            unsubUnreadNotifListener = unsub;
+            hasLiveNotifSubscription = true;
+          }
+          return;
+        } catch (err) {
+          hasLiveNotifSubscription = false;
+          console.warn('[subscribeUnreadNotificationsCount init error]:', err);
+        }
+      }
+
+      // 2-usul: zaxira sifatida bildirishnomalar ro‘yxati listeneri
+      if (typeof backend.subscribeNotifications === 'function') {
+        try {
+          const handleList = (payload) => {
+            hasLiveNotifSubscription = true;
+            const list = Array.isArray(payload)
+              ? payload
+              : (payload?.notifications || payload?.items || []);
+            const unreadList = list.filter(n => n && n.isRead !== true && n.read !== true);
+            applyUnreadNotificationsCount(unreadList.length, unreadList[0] || null);
+          };
+          const handleErr = (err) => {
+            hasLiveNotifSubscription = false;
+            console.warn('[Notifications list error]:', err);
+            applyUnreadNotificationsCount(getLocalUnreadNotificationsCount(), null, { fromInitialLoad: !hasLoadedUnreadOnce });
+          };
+
+          const unsub = backend.subscribeNotifications.length >= 4
+            ? backend.subscribeNotifications(currentUser.id, 50, handleList, handleErr)
+            : backend.subscribeNotifications(currentUser.id, handleList, handleErr);
+
+          if (typeof unsub === 'function') {
+            unsubUnreadNotifListener = unsub;
+            hasLiveNotifSubscription = true;
+          }
+          return;
+        } catch (err) {
+          hasLiveNotifSubscription = false;
+          console.warn('[subscribeNotifications init error]:', err);
+        }
+      }
+
+      applyUnreadNotificationsCount(getLocalUnreadNotificationsCount(), null, { fromInitialLoad: true });
+    }
+
+    
     // Bildirishnomani faqat boshqa foydalanuvchi post/izohiga reaksiya bo‘lganda yuborish
     function pushLocalNotificationForRecipient(recipientId, item) {
       if (!recipientId || String(recipientId) === String(currentUser.id)) return;
-      const key = `${NOTIF_PREFIX}${recipientId}`;
+      const key = `lenta_notifications_user_${recipientId}`;
       const list = store.getJSON(key, []);
-      const safeList = Array.isArray(list) ? list : [];
-      const nowMs = Date.now();
-      safeList.unshift({
-        id: `${nowMs}_${Math.random().toString(36).slice(2, 7)}`,
-        createdAtMs: nowMs,
-        recipientId: String(recipientId),
+      list.unshift({
+        id: Date.now(),
+        createdAtMs: Date.now(),
+        read: false,
         isRead: false,
+        actorHandle: currentUser.handle || '',
+        actorVerified: Boolean(currentUser.verified),
         ...item
       });
-      store.setJSON(key, safeList.slice(0, 50));
-      window.dispatchEvent(new Event(NOTIF_EVENT));
-    }
-
-    function updateNavNotifBadge() {
-      const btn = document.getElementById('navNotifBtn');
-      if (!btn) return;
-
-      const unreadCount = getUnreadNotifCount();
-      let badge = document.getElementById('navNotifBadge');
-
-      if (unreadCount > 0) {
-        if (!badge) {
-          badge = document.createElement('span');
-          badge.id = 'navNotifBadge';
-          badge.className = 'absolute top-1.5 left-[calc(50%+3px)] min-w-[16px] h-4 px-1 rounded-full bg-[#ff2d55] text-white text-[10px] font-bold leading-[14px] text-center border border-[#121216] pointer-events-none';
-          btn.appendChild(badge);
-        }
-        badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
-      } else if (badge) {
-        badge.remove();
-      }
+      store.setJSON(key, list.slice(0, 50));
     }
 
     function renderAvatarHTML(user, sizeClass = 'w-10 h-10 text-xs') {
@@ -848,11 +1047,6 @@
         ? `<img src="${escapeHTML(currentUser.photoUrl)}" alt="Profil" class="w-7 h-7 rounded-full object-cover ring-2 ${active === 'profile' ? 'ring-white' : 'ring-white/25'}" />`
         : `<span class="w-7 h-7 rounded-full bg-white/15 text-[11px] font-bold flex items-center justify-center ring-2 ${active === 'profile' ? 'ring-white' : 'ring-white/20'}">${escapeHTML(safeExtractInitials(currentUser.name))}</span>`;
 
-      const unreadCount = getUnreadNotifCount();
-      const notifBadgeHTML = unreadCount > 0
-        ? `<span id="navNotifBadge" class="absolute top-1.5 left-[calc(50%+3px)] min-w-[16px] h-4 px-1 rounded-full bg-[#ff2d55] text-white text-[10px] font-bold leading-[14px] text-center border border-[#121216] pointer-events-none">${unreadCount > 99 ? '99+' : unreadCount}</span>`
-        : '';
-
       nav.innerHTML = `
         <div class="h-[60px] grid grid-cols-4 items-center gap-1">
           <a href="index.html" aria-label="Asosiy" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'home' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
@@ -866,17 +1060,18 @@
               <path stroke-linecap="round" d="m21 21-4.35-4.35"></path>
             </svg>
           </a>
-          <a id="navNotifBtn" href="notification.html" aria-label="Bildirishnomalar" class="relative flex items-center justify-center h-11 rounded-[20px] ${active === 'notifications' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
+          <a id="navNotificationsLink" href="notification.html" aria-label="Bildirishnomalar" class="relative flex items-center justify-center h-11 rounded-[20px] ${active === 'notifications' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
             <svg class="w-[21px] h-[21px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
             </svg>
-            ${notifBadgeHTML}
           </a>
           <a href="profil.html" aria-label="Profil" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'profile' ? 'bg-white/[0.15]' : 'hover:bg-white/[0.06]'} transition active:scale-90">
             ${profileAvatar}
           </a>
         </div>
       `;
+
+      updateUnreadBadgeUI(unreadNotificationsCount, { animate: false });
     }
 
     function goToProfile(authorId) {
@@ -1243,13 +1438,11 @@
         tg.BackButton.hide();
       }
       renderFeed();
-      updateNavNotifBadge();
       requestAnimationFrame(() => {
         window.scrollTo({ top: savedFeedScrollY, behavior: 'auto' });
       });
     }
 
-    // Rekursiv izohlar va javoblar daraxtini chizish (cheksiz chuqurlik)
     function renderCommentNodeHTML(node, postId, depth = 0) {
       const userObj = { name: node.author, photoUrl: node.photoUrl, initials: node.initials };
       const isVerified = resolveVerifiedStatus(node.authorId, node.authorVerified);
@@ -1599,9 +1792,8 @@
           const target = localPosts.find(p => String(p.id) === String(post.id));
           if (!target) throw new Error('Mahalliy post topilmadi');
           const nowMs = Date.now();
-          const newCommentId = `c_${nowMs}`;
           target.comments.push({
-            id: newCommentId,
+            id: `c_${nowMs}`,
             postId: String(post.id),
             parentCommentId: null,
             authorId: currentUser.id,
@@ -1621,13 +1813,12 @@
           target.commentsCount = (target.commentsCount || 0) + 1;
           saveLocalPosts(localPosts);
           pushLocalNotificationForRecipient(post.authorId, {
-            type: 'comment',
+            type: 'reply',
             actorId: currentUser.id,
             actorName: currentUser.name,
             actorPhoto: currentUser.photoUrl,
             actorInitials: safeExtractInitials(currentUser.name),
             postId: post.id,
-            commentId: newCommentId,
             previewText: text
           });
           activeDetailPost = { ...target };
@@ -1720,9 +1911,8 @@
 
           if (!Array.isArray(parentNode.replies)) parentNode.replies = [];
           const nowMs = Date.now();
-          const newReplyId = `r_${nowMs}`;
           parentNode.replies.push({
-            id: newReplyId,
+            id: `r_${nowMs}`,
             postId: String(post.id),
             parentCommentId: String(commentId),
             replyToHandle: targetHandle,
@@ -1749,8 +1939,7 @@
             actorPhoto: currentUser.photoUrl,
             actorInitials: safeExtractInitials(currentUser.name),
             postId: post.id,
-            commentId: newReplyId,
-            parentCommentId: commentId,
+            commentId,
             previewText: text
           });
           activeDetailPost = { ...localPost };
@@ -1769,8 +1958,9 @@
       }
     }
 
+    
     // =========================================================================
-    // ATOMIK LIKE VA SAVE (XATOLAR YASHIRILMAYDI)
+    // ATOMIK LIKE VA SAVE
     // =========================================================================
     async function toggleLike(type, postId, commentId = null) {
       const targetId = type === 'post' ? String(postId) : String(commentId);
@@ -1916,6 +2106,7 @@
       showToast('Havola nusxalandi');
     }
 
+    
     // =========================================================================
     // YANGI POST YARATISH (YARIM OYNA)
     // =========================================================================
@@ -2493,7 +2684,6 @@
     }
 
     
-    
     // =========================================================================
     // SCROLL, VAQTNI AVTO-YANGILASH VA FIREBASE ULANISHI
     // =========================================================================
@@ -2510,23 +2700,12 @@
       lastScrollY = currentY;
     }, { passive: true });
 
-    // Har 30 soniyada ekrandagi barcha vaqt yorliqlarini avtomatik yangilash
     setInterval(() => {
       document.querySelectorAll('.live-time[data-timestamp]').forEach(el => {
         const ts = Number(el.getAttribute('data-timestamp'));
         if (ts) el.textContent = formatRelativeTime(ts);
       });
     }, 30000);
-
-    // Bildirishnoma nishonini real vaqtda yangilash
-    window.addEventListener('pageshow', updateNavNotifBadge);
-    window.addEventListener('focus', updateNavNotifBadge);
-    window.addEventListener(NOTIF_EVENT, updateNavNotifBadge);
-    window.addEventListener('storage', (e) => {
-      if (e.key === getNotifStorageKey()) {
-        updateNavNotifBadge();
-      }
-    });
 
     function autoGrow(el) {
       el.style.height = 'auto';
@@ -2586,22 +2765,19 @@
         isInitialFeedLoading = false;
         updateConnectionUI('local', 'Firebase moduli yuklanmadi. Mahalliy rejimda ishlamoqda.');
         renderFeed();
+        startNotificationsSubscription();
         return;
       }
 
       try {
         const synced = await window.LentaBackend.syncUser(currentUser);
-        if (synced) {
-          currentUser = synced;
-          saveUserDirectory(synced, false);
-          document.getElementById('commentBoxAvatar').innerHTML = renderAvatarHTML(currentUser, 'w-8 h-8 text-xs');
-          renderFloatingNav('home');
-        }
+        if (synced) currentUser = synced;
       } catch (err) {
         showToast(`Profil sinxronizatsiyasi xatosi: ${err.message || 'ruxsat xatosi'}`);
       }
 
       startFeedSubscription();
+      startNotificationsSubscription();
 
       const urlPostId = new URLSearchParams(window.location.search).get('post');
       if (urlPostId && !activePostId) {
@@ -2624,14 +2800,39 @@
       updateConnectionUI('error', 'Internet aloqasi uzildi.');
     });
 
-    // Sahifadan chiqilganda barcha realtime listenerlarni to‘xtatish
+    // Boshqa sahifa/tabdan qaytgan paytda o‘qilmagan bildirishnomalar sonini yangilash
+    window.addEventListener('storage', (e) => {
+      if (e.key === `lenta_notifications_user_${currentUser.id}`) {
+        refreshUnreadBadgeIfLocal();
+      }
+    });
+
+    window.addEventListener('pageshow', () => {
+      refreshUnreadBadgeIfLocal();
+      updateUnreadBadgeUI(unreadNotificationsCount, { animate: false });
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        refreshUnreadBadgeIfLocal();
+      }
+    });
+
+    // Ixtiyoriy CustomEvent orqali ham hisoblagichni yangilash
+    window.addEventListener('lenta-unread-count', (e) => {
+      const val = typeof e.detail === 'number' ? e.detail : (e.detail?.count ?? 0);
+      applyUnreadNotificationsCount(val, e.detail?.latest || null);
+    });
+
     window.addEventListener('beforeunload', () => {
       if (typeof unsubFeedListener === 'function') unsubFeedListener();
       cleanupDetailListeners();
+      cleanupNotificationsListener();
     });
 
     document.getElementById('commentBoxAvatar').innerHTML = renderAvatarHTML(currentUser, 'w-8 h-8 text-xs');
     renderFloatingNav('home');
+    refreshUnreadBadgeIfLocal();
     renderFeed();
     checkAdminAccess();
 
@@ -2643,6 +2844,7 @@
         isInitialFeedLoading = false;
         updateConnectionUI('local', 'Firebase ulanmadi — mahalliy rejim faol.');
         renderFeed();
+        refreshUnreadBadgeIfLocal();
       }, { once: true });
     }
   </script>
