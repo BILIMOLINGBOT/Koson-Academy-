@@ -503,6 +503,7 @@
   <!-- YAGONA FIREBASE CORE MODULI -->
   <script type="module" src="firebase-core.js"></script>
 
+  
   <script>
     const tg = window.Telegram?.WebApp;
     if (tg) {
@@ -522,7 +523,7 @@
     const fallbackMem = new Map();
     const store = {
       getJSON(key, fallback) {
-        if (typeof window.LentaBackend?.safeStorage?.getJSON === 'function') {
+        if (window.LentaBackend?.safeStorage) {
           return window.LentaBackend.safeStorage.getJSON(key, fallback);
         }
         try {
@@ -533,7 +534,7 @@
         }
       },
       setJSON(key, value) {
-        if (typeof window.LentaBackend?.safeStorage?.setJSON === 'function') {
+        if (window.LentaBackend?.safeStorage) {
           return window.LentaBackend.safeStorage.setJSON(key, value);
         }
         try {
@@ -547,7 +548,7 @@
     };
 
     function safeExtractInitials(name) {
-      if (typeof window.LentaBackend?.extractInitials === 'function') {
+      if (window.LentaBackend?.extractInitials) {
         return window.LentaBackend.extractInitials(name);
       }
       const clean = String(name || '').trim();
@@ -565,22 +566,20 @@
     }
 
     function formatCount(num) {
-      if (typeof window.LentaBackend?.formatCount === 'function') {
+      if (window.LentaBackend?.formatCount) {
         return window.LentaBackend.formatCount(num);
       }
-      const parsed = Number(num);
-      const n = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+      const n = Math.max(0, Number(num || 0));
       if (n >= 999950) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
       if (n >= 999.95) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
       return String(Math.round(n));
     }
 
     function formatRelativeTime(createdAtMs) {
-      if (typeof window.LentaBackend?.formatRelativeTime === 'function') {
+      if (window.LentaBackend?.formatRelativeTime) {
         return window.LentaBackend.formatRelativeTime(createdAtMs);
       }
-      const parsed = Number(createdAtMs);
-      const ms = Number.isFinite(parsed) && parsed > 0 ? parsed : Date.now();
+      const ms = Number(createdAtMs || Date.now());
       const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
       if (diffSec < 45) return 'hozir';
       const diffMin = Math.floor(diffSec / 60);
@@ -603,38 +602,22 @@
       `;
     }
 
-    function getUserDirectory() {
-      const dir = store.getJSON('lenta_users_v1', {});
-      return dir && typeof dir === 'object' && !Array.isArray(dir) ? dir : {};
-    }
-
-    function saveUserDirectory(user) {
-      if (!user || !user.id) return;
-      const dir = getUserDirectory();
-      dir[user.id] = { ...(dir[user.id] || {}), ...user };
-      store.setJSON('lenta_users_v1', dir);
-    }
-
     function getCurrentUser() {
-      const dir = getUserDirectory();
       const u = tg?.initDataUnsafe?.user;
       if (u && u.id) {
-        const id = String(u.id);
-        const existing = dir[id] || {};
         const name = [u.first_name, u.last_name].filter(Boolean).join(' ').trim() || 'Foydalanuvchi';
         const userObj = {
-          id,
+          id: String(u.id),
           name,
           firstName: u.first_name || name.split(' ')[0],
-          handle: u.username ? `@${u.username}` : `@id${id}`,
+          handle: u.username ? `@${u.username}` : `@id${u.id}`,
           photoUrl: u.photo_url || '',
           initials: safeExtractInitials(name),
-          verified: Boolean(existing.verified)
+          verified: false
         };
         saveUserDirectory(userObj);
         return userObj;
       }
-      const existingFallback = dir['tg_local_user'] || {};
       const fallback = {
         id: 'tg_local_user',
         name: 'Foydalanuvchi',
@@ -642,20 +625,23 @@
         handle: '@user',
         photoUrl: '',
         initials: 'U',
-        verified: Boolean(existingFallback.verified)
+        verified: false
       };
       saveUserDirectory(fallback);
       return fallback;
     }
 
+    function saveUserDirectory(user) {
+      const dir = store.getJSON('lenta_users_v1', {});
+      dir[user.id] = { ...(dir[user.id] || {}), ...user };
+      store.setJSON('lenta_users_v1', dir);
+    }
+
     // Foydalanuvchining verified holatini har doim asosiy manbadan aniqlash
     function resolveVerifiedStatus(authorId, fallbackVerified = false) {
-      if (!authorId) return Boolean(fallbackVerified);
-      const cached = typeof window.LentaBackend?.getCachedUser === 'function'
-        ? window.LentaBackend.getCachedUser(authorId)
-        : null;
+      const cached = window.LentaBackend?.getCachedUser(authorId);
       if (cached && typeof cached.verified === 'boolean') return cached.verified;
-      const dir = getUserDirectory();
+      const dir = store.getJSON('lenta_users_v1', {});
       if (dir[authorId] && typeof dir[authorId].verified === 'boolean') return dir[authorId].verified;
       return Boolean(fallbackVerified);
     }
@@ -665,8 +651,6 @@
     let isInitialFeedLoading = true;
     let currentUser = getCurrentUser();
     let isCurrentUserAdmin = false;
-    let unreadNotifCount = 0;
-    let unsubNotifListener = null;
 
     const FEED_PAGE_SIZE = 20;
     let liveFirestorePosts = [];
@@ -700,7 +684,6 @@
       const badge = document.getElementById('connectionBadge');
       const banner = document.getElementById('syncStatusBanner');
       const textEl = document.getElementById('syncStatusText');
-      if (!badge || !banner || !textEl) return;
 
       if (mode === 'firebase') {
         badge.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-[11px] font-semibold text-emerald-400';
@@ -724,19 +707,13 @@
 
     function getLocalPosts() {
       const list = store.getJSON('lenta_posts_v1', []);
-      if (!Array.isArray(list)) return [];
-      return list
-        .filter(p => p && typeof p === 'object')
-        .map(p => {
-          const createdAtMs = Number(p.createdAtMs) || Date.now();
-          return {
-            ...p,
-            createdAtMs,
-            time: formatRelativeTime(createdAtMs),
-            authorVerified: resolveVerifiedStatus(p.authorId, p.authorVerified),
-            isLocalOnly: true
-          };
-        });
+      return Array.isArray(list) ? list.map(p => ({
+        ...p,
+        createdAtMs: p.createdAtMs || Date.now(),
+        time: formatRelativeTime(p.createdAtMs || Date.now()),
+        authorVerified: resolveVerifiedStatus(p.authorId, p.authorVerified),
+        isLocalOnly: true
+      })) : [];
     }
 
     function saveLocalPosts(list) {
@@ -749,11 +726,11 @@
         return getLocalPosts();
       }
       const remoteAll = [...liveFirestorePosts, ...extraPaginatedPosts];
-      const seenIds = new Set(remoteAll.filter(p => p && p.id != null).map(p => String(p.id)));
-      const seenTempIds = new Set(remoteAll.map(p => p?.clientTempId).filter(Boolean));
+      const seenIds = new Set(remoteAll.map(p => String(p.id)));
+      const seenTempIds = new Set(remoteAll.map(p => p.clientTempId).filter(Boolean));
 
       const unsyncedLocal = getLocalPosts().filter(lp => {
-        if (lp.id != null && seenIds.has(String(lp.id))) return false;
+        if (seenIds.has(String(lp.id))) return false;
         if (lp.clientTempId && seenTempIds.has(lp.clientTempId)) return false;
         return Boolean(lp.isLocalOnly);
       });
@@ -765,97 +742,20 @@
       }));
     }
 
-    // Qo‘ng‘iroqcha ustidagi o‘qilmagan bildirishnomalar soni (badge)
-    function getLocalUnreadCount() {
-      const list = store.getJSON(`lenta_notifications_user_${currentUser.id}`, []);
-      if (!Array.isArray(list)) return 0;
-      return list.filter(n => n && !n.read && !n.isRead).length;
-    }
-
-    function updateNotificationBadge(count, animate = true) {
-      const parsed = Number(count);
-      const next = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
-      const prev = unreadNotifCount;
-      unreadNotifCount = next;
-
-      const badge = document.getElementById('notifBadge');
-      if (!badge) return;
-
-      if (next === 0) {
-        badge.classList.add('hidden');
-        badge.classList.remove('flex', 'notif-badge-pop');
-        badge.textContent = '';
-        return;
-      }
-
-      badge.textContent = next > 99 ? '99+' : String(next);
-      badge.classList.remove('hidden');
-      badge.classList.add('flex');
-
-      if (animate && next > prev) {
-        badge.classList.remove('notif-badge-pop');
-        void badge.offsetWidth;
-        badge.classList.add('notif-badge-pop');
-        haptic('light');
-      }
-    }
-
-    function startNotificationBadgeSubscription() {
-      if (typeof unsubNotifListener === 'function') {
-        try { unsubNotifListener(); } catch (_) {}
-        unsubNotifListener = null;
-      }
-
-      updateNotificationBadge(getLocalUnreadCount(), false);
-
-      if (typeof window.LentaBackend?.subscribeUnreadNotifications === 'function') {
-        unsubNotifListener = window.LentaBackend.subscribeUnreadNotifications(
-          currentUser.id,
-          (count) => updateNotificationBadge(count, true),
-          (err) => console.warn('[Notif badge]:', err)
-        );
-      }
-    }
-
-    function refreshLocalBadgeIfNeeded() {
-      if (!unsubNotifListener) {
-        updateNotificationBadge(getLocalUnreadCount(), false);
-      }
-    }
-
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) refreshLocalBadgeIfNeeded();
-    });
-    window.addEventListener('pageshow', refreshLocalBadgeIfNeeded);
-    window.addEventListener('storage', (e) => {
-      if (e && e.key === `lenta_notifications_user_${currentUser.id}`) {
-        refreshLocalBadgeIfNeeded();
-      }
-    });
-
-    // ... faylning qolgan funksiyalari (renderFloatingNav, goToProfile, init...) shu yerdan davom etadi
-// Bildirishnomani faqat boshqa foydalanuvchi post/izohiga reaksiya bo‘lganda yuborish
+    
+    // Bildirishnomani faqat boshqa foydalanuvchi post/izohiga reaksiya bo‘lganda yuborish
     function pushLocalNotificationForRecipient(recipientId, item) {
       if (!recipientId || String(recipientId) === String(currentUser.id)) return;
       const key = `lenta_notifications_user_${recipientId}`;
-      const raw = store.getJSON(key, []);
-      const list = Array.isArray(raw) ? raw : [];
-      const now = Date.now();
-      list.unshift({
-        id: now,
-        createdAtMs: now,
-        read: false,
-        isRead: false,
-        ...item
-      });
+      const list = store.getJSON(key, []);
+      list.unshift({ id: Date.now(), createdAtMs: Date.now(), ...item });
       store.setJSON(key, list.slice(0, 50));
     }
 
     function renderAvatarHTML(user, sizeClass = 'w-10 h-10 text-xs') {
-      const safeUser = user || {};
-      const initials = safeExtractInitials(safeUser.name || safeUser.initials);
-      if (safeUser.photoUrl) {
-        return `<img src="${escapeHTML(safeUser.photoUrl)}" alt="${escapeHTML(safeUser.name || '')}" class="${sizeClass} rounded-full object-cover border border-white/15 shrink-0" />`;
+      const initials = safeExtractInitials(user.name || user.initials);
+      if (user.photoUrl) {
+        return `<img src="${escapeHTML(user.photoUrl)}" alt="${escapeHTML(user.name)}" class="${sizeClass} rounded-full object-cover border border-white/15 shrink-0" />`;
       }
       return `<div class="${sizeClass} rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center font-bold text-white shrink-0">${escapeHTML(initials)}</div>`;
     }
@@ -864,12 +764,11 @@
       const isOwner = String(item.authorId) === String(currentUser.id);
       if (!isOwner && !isCurrentUserAdmin) return '';
 
-      const tArg = JSON.stringify(String(type)).replace(/'/g, '&#39;');
-      const pArg = JSON.stringify(String(postId)).replace(/'/g, '&#39;');
-      const cArg = commentId ? JSON.stringify(String(commentId)).replace(/'/g, '&#39;') : 'null';
+      const pArg = JSON.stringify(String(postId));
+      const cArg = commentId ? JSON.stringify(String(commentId)) : 'null';
       return `
         <button
-          onclick='event.stopPropagation(); openActionSheet(${tArg}, ${pArg}, ${cArg}, ${isOwner})'
+          onclick='event.stopPropagation(); openActionSheet(${JSON.stringify(type)}, ${pArg}, ${cArg}, ${isOwner})'
           aria-label="Boshqarish"
           class="p-1.5 -mr-1.5 rounded-full text-[#71767b] hover:text-white hover:bg-white/10 transition shrink-0"
         >
@@ -884,15 +783,9 @@
 
     function renderFloatingNav(active) {
       const nav = document.getElementById('floatingNav');
-      if (!nav) return;
-
       const profileAvatar = currentUser.photoUrl
         ? `<img src="${escapeHTML(currentUser.photoUrl)}" alt="Profil" class="w-7 h-7 rounded-full object-cover ring-2 ${active === 'profile' ? 'ring-white' : 'ring-white/25'}" />`
         : `<span class="w-7 h-7 rounded-full bg-white/15 text-[11px] font-bold flex items-center justify-center ring-2 ${active === 'profile' ? 'ring-white' : 'ring-white/20'}">${escapeHTML(safeExtractInitials(currentUser.name))}</span>`;
-
-      const badgeCount = Math.max(0, Number(unreadNotifCount) || 0);
-      const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
-      const badgeDisplayClass = badgeCount > 0 ? 'flex' : 'hidden';
 
       nav.innerHTML = `
         <div class="h-[60px] grid grid-cols-4 items-center gap-1">
@@ -908,15 +801,9 @@
             </svg>
           </a>
           <a href="notification.html" aria-label="Bildirishnomalar" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'notifications' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
-            <span class="relative inline-flex items-center justify-center">
-              <svg class="w-[21px] h-[21px]" fill="${active === 'notifications' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
-              </svg>
-              <span
-                id="notifBadge"
-                class="${badgeDisplayClass} items-center justify-center absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#f4212e] text-white text-[9.5px] font-bold leading-none ring-2 ring-[#121216] tabular-nums pointer-events-none"
-              >${badgeCount > 0 ? badgeText : ''}</span>
-            </span>
+            <svg class="w-[21px] h-[21px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+            </svg>
           </a>
           <a href="profil.html" aria-label="Profil" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'profile' ? 'bg-white/[0.15]' : 'hover:bg-white/[0.06]'} transition active:scale-90">
             ${profileAvatar}
@@ -946,9 +833,9 @@
     }
 
     function renderActionRow(item, type, postId, commentId = null) {
-      const pArg = JSON.stringify(String(postId)).replace(/'/g, '&#39;');
-      const cArg = commentId ? JSON.stringify(String(commentId)).replace(/'/g, '&#39;') : 'null';
-      const tArg = JSON.stringify(String(type)).replace(/'/g, '&#39;');
+      const pArg = JSON.stringify(String(postId));
+      const cArg = commentId ? JSON.stringify(String(commentId)) : 'null';
+      const tArg = JSON.stringify(type);
 
       const replyCount = type === 'post'
         ? (Array.isArray(item.comments) && item.comments.length > 0
@@ -1040,7 +927,6 @@
     function renderFeed() {
       const container = document.getElementById('feedContainer');
       const loadMoreWrap = document.getElementById('feedLoadMoreWrap');
-      if (!container || !loadMoreWrap) return;
 
       if (isInitialFeedLoading) {
         container.innerHTML = renderFeedSkeletons();
@@ -1063,7 +949,7 @@
 
       container.innerHTML = posts.map(post => {
         const authorObj = { name: post.author, photoUrl: post.photoUrl, initials: post.initials };
-        const pArg = JSON.stringify(String(post.id)).replace(/'/g, '&#39;');
+        const pArg = JSON.stringify(String(post.id));
         const isVerified = resolveVerifiedStatus(post.authorId, post.authorVerified);
 
         return `
@@ -1100,35 +986,30 @@
     }
 
     async function loadMoreFeedPosts() {
-      if (isLoadingMoreFeed || !feedHasMore || !window.LentaBackend?.isReady?.()) return;
+      if (isLoadingMoreFeed || !feedHasMore || !window.LentaBackend?.isReady()) return;
       const btn = document.getElementById('feedLoadMoreBtn');
       isLoadingMoreFeed = true;
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Yuklanmoqda...';
-      }
+      btn.disabled = true;
+      btn.textContent = 'Yuklanmoqda...';
 
       try {
         const res = await window.LentaBackend.fetchMorePosts(currentUser.id, feedLastDoc, FEED_PAGE_SIZE);
-        const incoming = Array.isArray(res?.posts) ? res.posts : [];
         const existingIds = new Set([...liveFirestorePosts, ...extraPaginatedPosts].map(p => String(p.id)));
-        const fresh = incoming.filter(p => !existingIds.has(String(p.id)));
+        const fresh = res.posts.filter(p => !existingIds.has(String(p.id)));
         extraPaginatedPosts = [...extraPaginatedPosts, ...fresh];
-        feedLastDoc = res?.lastDoc ?? null;
-        feedHasMore = Boolean(res?.hasMore);
+        feedLastDoc = res.lastDoc;
+        feedHasMore = res.hasMore;
         renderFeed();
       } catch (err) {
-        console.warn('[Feed loadMore]:', err);
-        if (typeof showToast === 'function') showToast('Qo‘shimcha postlarni yuklashda xatolik');
+        showToast('Qo‘shimcha postlarni yuklashda xatolik');
       } finally {
         isLoadingMoreFeed = false;
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = 'Yana yuklash';
-        }
+        btn.disabled = false;
+        btn.textContent = 'Yana yuklash';
       }
     }
 
+    
     // =========================================================================
     // DETAIL VIEW VA CHUQUR DARAXTSIMON IZOHLAR
     // =========================================================================
