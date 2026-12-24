@@ -70,8 +70,26 @@
       from { transform: translateY(100%); }
       to { transform: translateY(0); }
     }
+    @keyframes badgePop {
+      0% { transform: scale(0.7); }
+      60% { transform: scale(1.16); }
+      100% { transform: scale(1); }
+    }
+    .notif-badge {
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      font-size: 9.5px;
+      font-weight: 800;
+      line-height: 1;
+      background-color: #f4212e;
+      color: #ffffff;
+      border-radius: 9999px;
+      box-shadow: 0 0 0 1.5px rgba(18, 18, 22, 0.95), 0 2px 6px rgba(244, 33, 46, 0.45);
+    }
     .animate-slide-up { animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
     .animate-sheet-up { animation: sheetSlideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .animate-badge-pop { animation: badgePop 0.24s cubic-bezier(0.16, 1, 0.3, 1); }
     .safe-pb { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); }
     .detail-pb { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
   </style>
@@ -346,7 +364,7 @@
   </div>
 
   
-   
+  
   <!-- L.uz PROFESSIONAL ADMIN DASHBOARD -->
   <div id="adminModal" class="fixed inset-0 z-50 hidden bg-black overflow-y-auto font-sf-display">
     <div class="sticky top-0 z-30 glass-bar pt-[70px] border-b border-white/[0.07]">
@@ -470,6 +488,7 @@
     </div>
   </div>
 
+ 
   <!-- TASDIQLASH BELGISINI BERISH / OLIB TASHLASH TASDIQ OYNASI -->
   <div id="adminVerifyConfirmModal" onclick="closeVerifyConfirmModal()" class="fixed inset-0 z-[70] hidden bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
     <div onclick="event.stopPropagation()" class="w-full max-w-sm bg-[#141415] border border-white/[0.14] rounded-[26px] p-5 animate-slide-up">
@@ -505,7 +524,6 @@
   <script type="module" src="firebase-core.js"></script>
 
   
- 
   <script>
     const tg = window.Telegram?.WebApp;
     if (tg) {
@@ -662,9 +680,9 @@
     let isLoadingMoreFeed = false;
     let unsubFeedListener = null;
 
-    let unreadNotificationsCount = 0;
-    let hasLoadedUnreadNotifications = false;
-    let unsubUnreadNotificationsListener = null;
+    let unreadNotifCount = 0;
+    let unsubUnreadNotifListener = null;
+    let isUnreadRealtimeActive = false;
 
     let activePostId = null;
     let activeDetailPost = null;
@@ -753,8 +771,112 @@
       if (!recipientId || String(recipientId) === String(currentUser.id)) return;
       const key = `lenta_notifications_user_${recipientId}`;
       const list = store.getJSON(key, []);
-      list.unshift({ id: Date.now(), createdAtMs: Date.now(), recipientId: String(recipientId), isRead: false, read: false, ...item });
+      list.unshift({ id: Date.now(), createdAtMs: Date.now(), isRead: false, ...item });
       store.setJSON(key, list.slice(0, 50));
+    }
+
+    
+    // =========================================================================
+    // O‘QILMAGAN BILDIRISHNOMALAR SONI (BADGE)
+    // =========================================================================
+    function formatBadgeCount(count) {
+      const n = Math.max(0, Math.floor(Number(count) || 0));
+      if (n <= 0) return '';
+      return n > 99 ? '99+' : String(n);
+    }
+
+    function getLocalUnreadNotificationsCount() {
+      if (!currentUser?.id) return 0;
+      const key = `lenta_notifications_user_${currentUser.id}`;
+      const list = store.getJSON(key, []);
+      if (!Array.isArray(list)) return 0;
+      return list.filter(n => n && n.isRead !== true && n.read !== true).length;
+    }
+
+    function updateUnreadBadgeUI(count, animate = false) {
+      const normalized = Math.max(0, Math.floor(Number(count) || 0));
+      const changed = normalized !== unreadNotifCount;
+      unreadNotifCount = normalized;
+
+      const badge = document.getElementById('navUnreadBadge');
+      const link = document.getElementById('navNotificationsLink');
+
+      if (badge) {
+        if (normalized > 0) {
+          badge.textContent = formatBadgeCount(normalized);
+          badge.classList.remove('hidden');
+          badge.classList.add('inline-flex');
+          if (animate && changed) {
+            badge.classList.remove('animate-badge-pop');
+            void badge.offsetWidth;
+            badge.classList.add('animate-badge-pop');
+          }
+        } else {
+          badge.textContent = '';
+          badge.classList.add('hidden');
+          badge.classList.remove('inline-flex', 'animate-badge-pop');
+        }
+      }
+
+      if (link) {
+        link.setAttribute(
+          'aria-label',
+          normalized > 0
+            ? `Bildirishnomalar, ${normalized} ta o‘qilmagan`
+            : 'Bildirishnomalar'
+        );
+      }
+    }
+
+    function refreshLocalUnreadBadge(animate = false) {
+      if (isUnreadRealtimeActive) return;
+      updateUnreadBadgeUI(getLocalUnreadNotificationsCount(), animate);
+    }
+
+    function stopUnreadNotificationsSubscription() {
+      if (typeof unsubUnreadNotifListener === 'function') {
+        try { unsubUnreadNotifListener(); } catch (_) {}
+        unsubUnreadNotifListener = null;
+      }
+      isUnreadRealtimeActive = false;
+    }
+
+    function startUnreadNotificationsSubscription() {
+      stopUnreadNotificationsSubscription();
+
+      if (
+        !currentUser?.id ||
+        !window.LentaBackend?.isReady() ||
+        typeof window.LentaBackend.subscribeUnreadNotificationsCount !== 'function'
+      ) {
+        isUnreadRealtimeActive = false;
+        updateUnreadBadgeUI(getLocalUnreadNotificationsCount(), false);
+        return;
+      }
+
+      updateUnreadBadgeUI(getLocalUnreadNotificationsCount(), false);
+
+      try {
+        const unsub = window.LentaBackend.subscribeUnreadNotificationsCount(
+          String(currentUser.id),
+          (count) => {
+            isUnreadRealtimeActive = true;
+            updateUnreadBadgeUI(count, true);
+          },
+          (err) => {
+            console.warn('[Unread notifications listener error]:', err);
+            isUnreadRealtimeActive = false;
+            updateUnreadBadgeUI(getLocalUnreadNotificationsCount(), false);
+          }
+        );
+        if (typeof unsub === 'function') {
+          unsubUnreadNotifListener = unsub;
+        }
+      } catch (err) {
+        console.warn('[Unread notifications subscribe failed]:', err);
+        isUnreadRealtimeActive = false;
+        updateUnreadBadgeUI(getLocalUnreadNotificationsCount(), false);
+      }
     }
 
     function renderAvatarHTML(user, sizeClass = 'w-10 h-10 text-xs') {
@@ -788,10 +910,14 @@
 
     function renderFloatingNav(active) {
       const nav = document.getElementById('floatingNav');
-      const notifBadgeText = unreadNotificationsCount > 99 ? '99+' : String(unreadNotificationsCount);
       const profileAvatar = currentUser.photoUrl
         ? `<img src="${escapeHTML(currentUser.photoUrl)}" alt="Profil" class="w-7 h-7 rounded-full object-cover ring-2 ${active === 'profile' ? 'ring-white' : 'ring-white/25'}" />`
         : `<span class="w-7 h-7 rounded-full bg-white/15 text-[11px] font-bold flex items-center justify-center ring-2 ${active === 'profile' ? 'ring-white' : 'ring-white/20'}">${escapeHTML(safeExtractInitials(currentUser.name))}</span>`;
+
+      const badgeText = formatBadgeCount(unreadNotifCount);
+      const notifAria = unreadNotifCount > 0
+        ? `Bildirishnomalar, ${unreadNotifCount} ta o‘qilmagan`
+        : 'Bildirishnomalar';
 
       nav.innerHTML = `
         <div class="h-[60px] grid grid-cols-4 items-center gap-1">
@@ -806,111 +932,19 @@
               <path stroke-linecap="round" d="m21 21-4.35-4.35"></path>
             </svg>
           </a>
-          <a href="notification.html" aria-label="Bildirishnomalar" class="relative flex items-center justify-center h-11 rounded-[20px] ${active === 'notifications' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
-            <div class="relative flex items-center justify-center">
+          <a id="navNotificationsLink" href="notification.html" aria-label="${notifAria}" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'notifications' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
+            <span class="relative inline-flex items-center justify-center">
               <svg class="w-[21px] h-[21px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
               </svg>
-              <span
-                id="notifBadge"
-                class="${unreadNotificationsCount > 0 ? 'flex' : 'hidden'} absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#f4212e] text-white text-[10px] font-bold leading-none items-center justify-center ring-2 ring-[#121216]"
-              >${notifBadgeText}</span>
-            </div>
+              <span id="navUnreadBadge" class="notif-badge ${unreadNotifCount > 0 ? 'inline-flex' : 'hidden'} items-center justify-center absolute -top-1.5 -right-2 whitespace-nowrap tabular-nums pointer-events-none">${badgeText}</span>
+            </span>
           </a>
           <a href="profil.html" aria-label="Profil" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'profile' ? 'bg-white/[0.15]' : 'hover:bg-white/[0.06]'} transition active:scale-90">
             ${profileAvatar}
           </a>
         </div>
       `;
-    }
-
-    function getLocalUnreadNotificationsCount() {
-      const key = `lenta_notifications_user_${currentUser.id}`;
-      const list = store.getJSON(key, []);
-      if (!Array.isArray(list)) return 0;
-      return list.filter(n => n && n.isRead !== true && n.read !== true).length;
-    }
-
-    function updateNotificationBadge(count, notifyIfIncreased = false) {
-      const n = Number(count);
-      const nextCount = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-      const diff = nextCount - unreadNotificationsCount;
-      const increased = hasLoadedUnreadNotifications && diff > 0;
-      unreadNotificationsCount = nextCount;
-      hasLoadedUnreadNotifications = true;
-
-      const badge = document.getElementById('notifBadge');
-      if (badge) {
-        if (nextCount > 0) {
-          badge.textContent = nextCount > 99 ? '99+' : String(nextCount);
-          badge.classList.remove('hidden');
-          badge.classList.add('flex');
-        } else {
-          badge.textContent = '0';
-          badge.classList.add('hidden');
-          badge.classList.remove('flex');
-        }
-      }
-
-      if (notifyIfIncreased && increased) {
-        haptic('light');
-        showToast(diff === 1 ? 'Yangi bildirishnoma bor' : `${diff} ta yangi bildirishnoma`);
-      }
-    }
-
-    function cleanupNotificationsListener() {
-      if (typeof unsubUnreadNotificationsListener === 'function') {
-        unsubUnreadNotificationsListener();
-        unsubUnreadNotificationsListener = null;
-      }
-    }
-
-    function syncUnreadNotificationsLocal(notifyIfIncreased = false) {
-      updateNotificationBadge(getLocalUnreadNotificationsCount(), notifyIfIncreased);
-    }
-
-    function startNotificationsSubscription() {
-      cleanupNotificationsListener();
-
-      if (!window.LentaBackend?.isReady()) {
-        syncUnreadNotificationsLocal(false);
-        return;
-      }
-
-      let isFirstRemoteSnapshot = true;
-
-      if (typeof window.LentaBackend.subscribeUnreadNotificationsCount === 'function') {
-        unsubUnreadNotificationsListener = window.LentaBackend.subscribeUnreadNotificationsCount(
-          currentUser.id,
-          (count) => {
-            const safeCount = typeof count === 'object' && count !== null
-              ? Number(count.count ?? count.unreadCount ?? 0)
-              : Number(count || 0);
-            updateNotificationBadge(safeCount, !isFirstRemoteSnapshot);
-            isFirstRemoteSnapshot = false;
-          },
-          (err) => {
-            console.warn('[Unread notifications listener error]:', err);
-            syncUnreadNotificationsLocal(false);
-          }
-        );
-      } else if (typeof window.LentaBackend.subscribeNotifications === 'function') {
-        unsubUnreadNotificationsListener = window.LentaBackend.subscribeNotifications(
-          currentUser.id,
-          (list) => {
-            const items = Array.isArray(list) ? list : [];
-            const count = items.filter(n => n && n.isRead !== true && n.read !== true).length;
-            updateNotificationBadge(count, !isFirstRemoteSnapshot);
-            isFirstRemoteSnapshot = false;
-          },
-          (err) => {
-            console.warn('[Notifications listener error]:', err);
-            syncUnreadNotificationsLocal(false);
-          }
-        );
-      } else {
-        syncUnreadNotificationsLocal(false);
-      }
     }
 
     function goToProfile(authorId) {
@@ -948,7 +982,6 @@
         ? `event.stopPropagation(); openDetailView(${pArg})`
         : `event.stopPropagation(); openReplyModal(${pArg}, ${cArg})`;
 
-      
       // Ko‘rishlar soni faqat haqiqiy ko‘rsatkich mavjud bo‘lgan postlarda ko‘rsatiladi
       const viewsHTML = type === 'post'
         ? `
@@ -1610,8 +1643,6 @@
       }
     }
 
-    
-    
     
     // =========================================================================
     // IZOH VA CHUQUR JAVOB YOZISH
@@ -2441,10 +2472,7 @@
         closeVerifyConfirmModal();
 
         
-    
-    
-    
-    // Kesh va barcha ko‘rinishlardagi verified holatini darhol yangilash
+        // Kesh va barcha ko‘rinishlardagi verified holatini darhol yangilash
         window.LentaBackend?.setCachedUserVerified(targetUserId, verified);
         const dir = store.getJSON('lenta_users_v1', {});
         dir[targetUserId] = { ...(dir[targetUserId] || {}), verified };
@@ -2619,20 +2647,23 @@
       if (!window.LentaBackend?.isReady()) {
         isInitialFeedLoading = false;
         updateConnectionUI('local', 'Firebase moduli yuklanmadi. Mahalliy rejimda ishlamoqda.');
-        syncUnreadNotificationsLocal(false);
         renderFeed();
+        refreshLocalUnreadBadge(false);
         return;
       }
 
       try {
         const synced = await window.LentaBackend.syncUser(currentUser);
-        if (synced) currentUser = synced;
+        if (synced) {
+          currentUser = synced;
+          renderFloatingNav('home');
+        }
       } catch (err) {
         showToast(`Profil sinxronizatsiyasi xatosi: ${err.message || 'ruxsat xatosi'}`);
       }
 
       startFeedSubscription();
-      startNotificationsSubscription();
+      startUnreadNotificationsSubscription();
 
       const urlPostId = new URLSearchParams(window.location.search).get('post');
       if (urlPostId && !activePostId) {
@@ -2656,31 +2687,35 @@
     });
 
     window.addEventListener('storage', (e) => {
-      if (e.key === `lenta_notifications_user_${currentUser.id}` && appMode !== 'firebase') {
-        syncUnreadNotificationsLocal(true);
+      if (!e.key || e.key === `lenta_notifications_user_${currentUser.id}`) {
+        refreshLocalUnreadBadge(true);
       }
     });
 
-    window.addEventListener('pageshow', () => {
-      if (appMode !== 'firebase') syncUnreadNotificationsLocal(false);
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted && appMode === 'firebase' && window.LentaBackend?.isReady()) {
+        startUnreadNotificationsSubscription();
+      } else {
+        refreshLocalUnreadBadge(false);
+      }
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && appMode !== 'firebase') {
-        syncUnreadNotificationsLocal(false);
+      if (!document.hidden) {
+        refreshLocalUnreadBadge(false);
       }
     });
 
     // Sahifadan chiqilganda barcha realtime listenerlarni to‘xtatish
     window.addEventListener('beforeunload', () => {
       if (typeof unsubFeedListener === 'function') unsubFeedListener();
+      stopUnreadNotificationsSubscription();
       cleanupDetailListeners();
-      cleanupNotificationsListener();
     });
 
+    unreadNotifCount = getLocalUnreadNotificationsCount();
     document.getElementById('commentBoxAvatar').innerHTML = renderAvatarHTML(currentUser, 'w-8 h-8 text-xs');
     renderFloatingNav('home');
-    syncUnreadNotificationsLocal(false);
     renderFeed();
     checkAdminAccess();
 
@@ -2690,8 +2725,9 @@
       window.addEventListener('lenta-firebase-ready', initFirebaseFlow, { once: true });
       window.addEventListener('lenta-firebase-error', () => {
         isInitialFeedLoading = false;
+        stopUnreadNotificationsSubscription();
+        refreshLocalUnreadBadge(false);
         updateConnectionUI('local', 'Firebase ulanmadi — mahalliy rejim faol.');
-        syncUnreadNotificationsLocal(false);
         renderFeed();
       }, { once: true });
     }
