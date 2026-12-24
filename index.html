@@ -70,26 +70,8 @@
       from { transform: translateY(100%); }
       to { transform: translateY(0); }
     }
-    @keyframes badgePop {
-      0% { transform: scale(0.7); }
-      60% { transform: scale(1.16); }
-      100% { transform: scale(1); }
-    }
-    .notif-badge {
-      min-width: 16px;
-      height: 16px;
-      padding: 0 4px;
-      font-size: 9.5px;
-      font-weight: 800;
-      line-height: 1;
-      background-color: #f4212e;
-      color: #ffffff;
-      border-radius: 9999px;
-      box-shadow: 0 0 0 1.5px rgba(18, 18, 22, 0.95), 0 2px 6px rgba(244, 33, 46, 0.45);
-    }
     .animate-slide-up { animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
     .animate-sheet-up { animation: sheetSlideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-    .animate-badge-pop { animation: badgePop 0.24s cubic-bezier(0.16, 1, 0.3, 1); }
     .safe-pb { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); }
     .detail-pb { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
   </style>
@@ -364,7 +346,6 @@
   </div>
 
   
-  
   <!-- L.uz PROFESSIONAL ADMIN DASHBOARD -->
   <div id="adminModal" class="fixed inset-0 z-50 hidden bg-black overflow-y-auto font-sf-display">
     <div class="sticky top-0 z-30 glass-bar pt-[70px] border-b border-white/[0.07]">
@@ -488,7 +469,6 @@
     </div>
   </div>
 
- 
   <!-- TASDIQLASH BELGISINI BERISH / OLIB TASHLASH TASDIQ OYNASI -->
   <div id="adminVerifyConfirmModal" onclick="closeVerifyConfirmModal()" class="fixed inset-0 z-[70] hidden bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
     <div onclick="event.stopPropagation()" class="w-full max-w-sm bg-[#141415] border border-white/[0.14] rounded-[26px] p-5 animate-slide-up">
@@ -523,7 +503,6 @@
   <!-- YAGONA FIREBASE CORE MODULI -->
   <script type="module" src="firebase-core.js"></script>
 
-  
   <script>
     const tg = window.Telegram?.WebApp;
     if (tg) {
@@ -543,7 +522,7 @@
     const fallbackMem = new Map();
     const store = {
       getJSON(key, fallback) {
-        if (window.LentaBackend?.safeStorage) {
+        if (typeof window.LentaBackend?.safeStorage?.getJSON === 'function') {
           return window.LentaBackend.safeStorage.getJSON(key, fallback);
         }
         try {
@@ -554,7 +533,7 @@
         }
       },
       setJSON(key, value) {
-        if (window.LentaBackend?.safeStorage) {
+        if (typeof window.LentaBackend?.safeStorage?.setJSON === 'function') {
           return window.LentaBackend.safeStorage.setJSON(key, value);
         }
         try {
@@ -568,7 +547,7 @@
     };
 
     function safeExtractInitials(name) {
-      if (window.LentaBackend?.extractInitials) {
+      if (typeof window.LentaBackend?.extractInitials === 'function') {
         return window.LentaBackend.extractInitials(name);
       }
       const clean = String(name || '').trim();
@@ -586,20 +565,22 @@
     }
 
     function formatCount(num) {
-      if (window.LentaBackend?.formatCount) {
+      if (typeof window.LentaBackend?.formatCount === 'function') {
         return window.LentaBackend.formatCount(num);
       }
-      const n = Math.max(0, Number(num || 0));
+      const parsed = Number(num);
+      const n = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
       if (n >= 999950) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
       if (n >= 999.95) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
       return String(Math.round(n));
     }
 
     function formatRelativeTime(createdAtMs) {
-      if (window.LentaBackend?.formatRelativeTime) {
+      if (typeof window.LentaBackend?.formatRelativeTime === 'function') {
         return window.LentaBackend.formatRelativeTime(createdAtMs);
       }
-      const ms = Number(createdAtMs || Date.now());
+      const parsed = Number(createdAtMs);
+      const ms = Number.isFinite(parsed) && parsed > 0 ? parsed : Date.now();
       const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
       if (diffSec < 45) return 'hozir';
       const diffMin = Math.floor(diffSec / 60);
@@ -622,22 +603,38 @@
       `;
     }
 
+    function getUserDirectory() {
+      const dir = store.getJSON('lenta_users_v1', {});
+      return dir && typeof dir === 'object' && !Array.isArray(dir) ? dir : {};
+    }
+
+    function saveUserDirectory(user) {
+      if (!user || !user.id) return;
+      const dir = getUserDirectory();
+      dir[user.id] = { ...(dir[user.id] || {}), ...user };
+      store.setJSON('lenta_users_v1', dir);
+    }
+
     function getCurrentUser() {
+      const dir = getUserDirectory();
       const u = tg?.initDataUnsafe?.user;
       if (u && u.id) {
+        const id = String(u.id);
+        const existing = dir[id] || {};
         const name = [u.first_name, u.last_name].filter(Boolean).join(' ').trim() || 'Foydalanuvchi';
         const userObj = {
-          id: String(u.id),
+          id,
           name,
           firstName: u.first_name || name.split(' ')[0],
-          handle: u.username ? `@${u.username}` : `@id${u.id}`,
+          handle: u.username ? `@${u.username}` : `@id${id}`,
           photoUrl: u.photo_url || '',
           initials: safeExtractInitials(name),
-          verified: false
+          verified: Boolean(existing.verified)
         };
         saveUserDirectory(userObj);
         return userObj;
       }
+      const existingFallback = dir['tg_local_user'] || {};
       const fallback = {
         id: 'tg_local_user',
         name: 'Foydalanuvchi',
@@ -645,23 +642,20 @@
         handle: '@user',
         photoUrl: '',
         initials: 'U',
-        verified: false
+        verified: Boolean(existingFallback.verified)
       };
       saveUserDirectory(fallback);
       return fallback;
     }
 
-    function saveUserDirectory(user) {
-      const dir = store.getJSON('lenta_users_v1', {});
-      dir[user.id] = { ...(dir[user.id] || {}), ...user };
-      store.setJSON('lenta_users_v1', dir);
-    }
-
     // Foydalanuvchining verified holatini har doim asosiy manbadan aniqlash
     function resolveVerifiedStatus(authorId, fallbackVerified = false) {
-      const cached = window.LentaBackend?.getCachedUser(authorId);
+      if (!authorId) return Boolean(fallbackVerified);
+      const cached = typeof window.LentaBackend?.getCachedUser === 'function'
+        ? window.LentaBackend.getCachedUser(authorId)
+        : null;
       if (cached && typeof cached.verified === 'boolean') return cached.verified;
-      const dir = store.getJSON('lenta_users_v1', {});
+      const dir = getUserDirectory();
       if (dir[authorId] && typeof dir[authorId].verified === 'boolean') return dir[authorId].verified;
       return Boolean(fallbackVerified);
     }
@@ -671,6 +665,8 @@
     let isInitialFeedLoading = true;
     let currentUser = getCurrentUser();
     let isCurrentUserAdmin = false;
+    let unreadNotifCount = 0;
+    let unsubNotifListener = null;
 
     const FEED_PAGE_SIZE = 20;
     let liveFirestorePosts = [];
@@ -679,10 +675,6 @@
     let feedHasMore = false;
     let isLoadingMoreFeed = false;
     let unsubFeedListener = null;
-
-    let unreadNotifCount = 0;
-    let unsubUnreadNotifListener = null;
-    let isUnreadRealtimeActive = false;
 
     let activePostId = null;
     let activeDetailPost = null;
@@ -708,6 +700,7 @@
       const badge = document.getElementById('connectionBadge');
       const banner = document.getElementById('syncStatusBanner');
       const textEl = document.getElementById('syncStatusText');
+      if (!badge || !banner || !textEl) return;
 
       if (mode === 'firebase') {
         badge.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-[11px] font-semibold text-emerald-400';
@@ -731,13 +724,19 @@
 
     function getLocalPosts() {
       const list = store.getJSON('lenta_posts_v1', []);
-      return Array.isArray(list) ? list.map(p => ({
-        ...p,
-        createdAtMs: p.createdAtMs || Date.now(),
-        time: formatRelativeTime(p.createdAtMs || Date.now()),
-        authorVerified: resolveVerifiedStatus(p.authorId, p.authorVerified),
-        isLocalOnly: true
-      })) : [];
+      if (!Array.isArray(list)) return [];
+      return list
+        .filter(p => p && typeof p === 'object')
+        .map(p => {
+          const createdAtMs = Number(p.createdAtMs) || Date.now();
+          return {
+            ...p,
+            createdAtMs,
+            time: formatRelativeTime(createdAtMs),
+            authorVerified: resolveVerifiedStatus(p.authorId, p.authorVerified),
+            isLocalOnly: true
+          };
+        });
     }
 
     function saveLocalPosts(list) {
@@ -750,11 +749,11 @@
         return getLocalPosts();
       }
       const remoteAll = [...liveFirestorePosts, ...extraPaginatedPosts];
-      const seenIds = new Set(remoteAll.map(p => String(p.id)));
-      const seenTempIds = new Set(remoteAll.map(p => p.clientTempId).filter(Boolean));
+      const seenIds = new Set(remoteAll.filter(p => p && p.id != null).map(p => String(p.id)));
+      const seenTempIds = new Set(remoteAll.map(p => p?.clientTempId).filter(Boolean));
 
       const unsyncedLocal = getLocalPosts().filter(lp => {
-        if (seenIds.has(String(lp.id))) return false;
+        if (lp.id != null && seenIds.has(String(lp.id))) return false;
         if (lp.clientTempId && seenTempIds.has(lp.clientTempId)) return false;
         return Boolean(lp.isLocalOnly);
       });
@@ -766,123 +765,97 @@
       }));
     }
 
-    // Bildirishnomani faqat boshqa foydalanuvchi post/izohiga reaksiya bo‘lganda yuborish
-    function pushLocalNotificationForRecipient(recipientId, item) {
-      if (!recipientId || String(recipientId) === String(currentUser.id)) return;
-      const key = `lenta_notifications_user_${recipientId}`;
-      const list = store.getJSON(key, []);
-      list.unshift({ id: Date.now(), createdAtMs: Date.now(), isRead: false, ...item });
-      store.setJSON(key, list.slice(0, 50));
-    }
-
-    
-    // =========================================================================
-    // O‘QILMAGAN BILDIRISHNOMALAR SONI (BADGE)
-    // =========================================================================
-    function formatBadgeCount(count) {
-      const n = Math.max(0, Math.floor(Number(count) || 0));
-      if (n <= 0) return '';
-      return n > 99 ? '99+' : String(n);
-    }
-
-    function getLocalUnreadNotificationsCount() {
-      if (!currentUser?.id) return 0;
-      const key = `lenta_notifications_user_${currentUser.id}`;
-      const list = store.getJSON(key, []);
+    // Qo‘ng‘iroqcha ustidagi o‘qilmagan bildirishnomalar soni (badge)
+    function getLocalUnreadCount() {
+      const list = store.getJSON(`lenta_notifications_user_${currentUser.id}`, []);
       if (!Array.isArray(list)) return 0;
-      return list.filter(n => n && n.isRead !== true && n.read !== true).length;
+      return list.filter(n => n && !n.read && !n.isRead).length;
     }
 
-    function updateUnreadBadgeUI(count, animate = false) {
-      const normalized = Math.max(0, Math.floor(Number(count) || 0));
-      const changed = normalized !== unreadNotifCount;
-      unreadNotifCount = normalized;
+    function updateNotificationBadge(count, animate = true) {
+      const parsed = Number(count);
+      const next = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+      const prev = unreadNotifCount;
+      unreadNotifCount = next;
 
-      const badge = document.getElementById('navUnreadBadge');
-      const link = document.getElementById('navNotificationsLink');
+      const badge = document.getElementById('notifBadge');
+      if (!badge) return;
 
-      if (badge) {
-        if (normalized > 0) {
-          badge.textContent = formatBadgeCount(normalized);
-          badge.classList.remove('hidden');
-          badge.classList.add('inline-flex');
-          if (animate && changed) {
-            badge.classList.remove('animate-badge-pop');
-            void badge.offsetWidth;
-            badge.classList.add('animate-badge-pop');
-          }
-        } else {
-          badge.textContent = '';
-          badge.classList.add('hidden');
-          badge.classList.remove('inline-flex', 'animate-badge-pop');
-        }
-      }
-
-      if (link) {
-        link.setAttribute(
-          'aria-label',
-          normalized > 0
-            ? `Bildirishnomalar, ${normalized} ta o‘qilmagan`
-            : 'Bildirishnomalar'
-        );
-      }
-    }
-
-    function refreshLocalUnreadBadge(animate = false) {
-      if (isUnreadRealtimeActive) return;
-      updateUnreadBadgeUI(getLocalUnreadNotificationsCount(), animate);
-    }
-
-    function stopUnreadNotificationsSubscription() {
-      if (typeof unsubUnreadNotifListener === 'function') {
-        try { unsubUnreadNotifListener(); } catch (_) {}
-        unsubUnreadNotifListener = null;
-      }
-      isUnreadRealtimeActive = false;
-    }
-
-    function startUnreadNotificationsSubscription() {
-      stopUnreadNotificationsSubscription();
-
-      if (
-        !currentUser?.id ||
-        !window.LentaBackend?.isReady() ||
-        typeof window.LentaBackend.subscribeUnreadNotificationsCount !== 'function'
-      ) {
-        isUnreadRealtimeActive = false;
-        updateUnreadBadgeUI(getLocalUnreadNotificationsCount(), false);
+      if (next === 0) {
+        badge.classList.add('hidden');
+        badge.classList.remove('flex', 'notif-badge-pop');
+        badge.textContent = '';
         return;
       }
 
-      updateUnreadBadgeUI(getLocalUnreadNotificationsCount(), false);
+      badge.textContent = next > 99 ? '99+' : String(next);
+      badge.classList.remove('hidden');
+      badge.classList.add('flex');
 
-      try {
-        const unsub = window.LentaBackend.subscribeUnreadNotificationsCount(
-          String(currentUser.id),
-          (count) => {
-            isUnreadRealtimeActive = true;
-            updateUnreadBadgeUI(count, true);
-          },
-          (err) => {
-            console.warn('[Unread notifications listener error]:', err);
-            isUnreadRealtimeActive = false;
-            updateUnreadBadgeUI(getLocalUnreadNotificationsCount(), false);
-          }
-        );
-        if (typeof unsub === 'function') {
-          unsubUnreadNotifListener = unsub;
-        }
-      } catch (err) {
-        console.warn('[Unread notifications subscribe failed]:', err);
-        isUnreadRealtimeActive = false;
-        updateUnreadBadgeUI(getLocalUnreadNotificationsCount(), false);
+      if (animate && next > prev) {
+        badge.classList.remove('notif-badge-pop');
+        void badge.offsetWidth;
+        badge.classList.add('notif-badge-pop');
+        haptic('light');
       }
     }
 
+    function startNotificationBadgeSubscription() {
+      if (typeof unsubNotifListener === 'function') {
+        try { unsubNotifListener(); } catch (_) {}
+        unsubNotifListener = null;
+      }
+
+      updateNotificationBadge(getLocalUnreadCount(), false);
+
+      if (typeof window.LentaBackend?.subscribeUnreadNotifications === 'function') {
+        unsubNotifListener = window.LentaBackend.subscribeUnreadNotifications(
+          currentUser.id,
+          (count) => updateNotificationBadge(count, true),
+          (err) => console.warn('[Notif badge]:', err)
+        );
+      }
+    }
+
+    function refreshLocalBadgeIfNeeded() {
+      if (!unsubNotifListener) {
+        updateNotificationBadge(getLocalUnreadCount(), false);
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshLocalBadgeIfNeeded();
+    });
+    window.addEventListener('pageshow', refreshLocalBadgeIfNeeded);
+    window.addEventListener('storage', (e) => {
+      if (e && e.key === `lenta_notifications_user_${currentUser.id}`) {
+        refreshLocalBadgeIfNeeded();
+      }
+    });
+
+    // ... faylning qolgan funksiyalari (renderFloatingNav, goToProfile, init...) shu yerdan davom etadi
+// Bildirishnomani faqat boshqa foydalanuvchi post/izohiga reaksiya bo‘lganda yuborish
+    function pushLocalNotificationForRecipient(recipientId, item) {
+      if (!recipientId || String(recipientId) === String(currentUser.id)) return;
+      const key = `lenta_notifications_user_${recipientId}`;
+      const raw = store.getJSON(key, []);
+      const list = Array.isArray(raw) ? raw : [];
+      const now = Date.now();
+      list.unshift({
+        id: now,
+        createdAtMs: now,
+        read: false,
+        isRead: false,
+        ...item
+      });
+      store.setJSON(key, list.slice(0, 50));
+    }
+
     function renderAvatarHTML(user, sizeClass = 'w-10 h-10 text-xs') {
-      const initials = safeExtractInitials(user.name || user.initials);
-      if (user.photoUrl) {
-        return `<img src="${escapeHTML(user.photoUrl)}" alt="${escapeHTML(user.name)}" class="${sizeClass} rounded-full object-cover border border-white/15 shrink-0" />`;
+      const safeUser = user || {};
+      const initials = safeExtractInitials(safeUser.name || safeUser.initials);
+      if (safeUser.photoUrl) {
+        return `<img src="${escapeHTML(safeUser.photoUrl)}" alt="${escapeHTML(safeUser.name || '')}" class="${sizeClass} rounded-full object-cover border border-white/15 shrink-0" />`;
       }
       return `<div class="${sizeClass} rounded-full bg-zinc-800 border border-white/15 flex items-center justify-center font-bold text-white shrink-0">${escapeHTML(initials)}</div>`;
     }
@@ -891,11 +864,12 @@
       const isOwner = String(item.authorId) === String(currentUser.id);
       if (!isOwner && !isCurrentUserAdmin) return '';
 
-      const pArg = JSON.stringify(String(postId));
-      const cArg = commentId ? JSON.stringify(String(commentId)) : 'null';
+      const tArg = JSON.stringify(String(type)).replace(/'/g, '&#39;');
+      const pArg = JSON.stringify(String(postId)).replace(/'/g, '&#39;');
+      const cArg = commentId ? JSON.stringify(String(commentId)).replace(/'/g, '&#39;') : 'null';
       return `
         <button
-          onclick='event.stopPropagation(); openActionSheet(${JSON.stringify(type)}, ${pArg}, ${cArg}, ${isOwner})'
+          onclick='event.stopPropagation(); openActionSheet(${tArg}, ${pArg}, ${cArg}, ${isOwner})'
           aria-label="Boshqarish"
           class="p-1.5 -mr-1.5 rounded-full text-[#71767b] hover:text-white hover:bg-white/10 transition shrink-0"
         >
@@ -910,14 +884,15 @@
 
     function renderFloatingNav(active) {
       const nav = document.getElementById('floatingNav');
+      if (!nav) return;
+
       const profileAvatar = currentUser.photoUrl
         ? `<img src="${escapeHTML(currentUser.photoUrl)}" alt="Profil" class="w-7 h-7 rounded-full object-cover ring-2 ${active === 'profile' ? 'ring-white' : 'ring-white/25'}" />`
         : `<span class="w-7 h-7 rounded-full bg-white/15 text-[11px] font-bold flex items-center justify-center ring-2 ${active === 'profile' ? 'ring-white' : 'ring-white/20'}">${escapeHTML(safeExtractInitials(currentUser.name))}</span>`;
 
-      const badgeText = formatBadgeCount(unreadNotifCount);
-      const notifAria = unreadNotifCount > 0
-        ? `Bildirishnomalar, ${unreadNotifCount} ta o‘qilmagan`
-        : 'Bildirishnomalar';
+      const badgeCount = Math.max(0, Number(unreadNotifCount) || 0);
+      const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
+      const badgeDisplayClass = badgeCount > 0 ? 'flex' : 'hidden';
 
       nav.innerHTML = `
         <div class="h-[60px] grid grid-cols-4 items-center gap-1">
@@ -932,12 +907,15 @@
               <path stroke-linecap="round" d="m21 21-4.35-4.35"></path>
             </svg>
           </a>
-          <a id="navNotificationsLink" href="notification.html" aria-label="${notifAria}" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'notifications' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
+          <a href="notification.html" aria-label="Bildirishnomalar" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'notifications' ? 'bg-white/[0.15] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-[#71767b] hover:text-white'} transition active:scale-90">
             <span class="relative inline-flex items-center justify-center">
-              <svg class="w-[21px] h-[21px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <svg class="w-[21px] h-[21px]" fill="${active === 'notifications' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
               </svg>
-              <span id="navUnreadBadge" class="notif-badge ${unreadNotifCount > 0 ? 'inline-flex' : 'hidden'} items-center justify-center absolute -top-1.5 -right-2 whitespace-nowrap tabular-nums pointer-events-none">${badgeText}</span>
+              <span
+                id="notifBadge"
+                class="${badgeDisplayClass} items-center justify-center absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#f4212e] text-white text-[9.5px] font-bold leading-none ring-2 ring-[#121216] tabular-nums pointer-events-none"
+              >${badgeCount > 0 ? badgeText : ''}</span>
             </span>
           </a>
           <a href="profil.html" aria-label="Profil" class="flex items-center justify-center h-11 rounded-[20px] ${active === 'profile' ? 'bg-white/[0.15]' : 'hover:bg-white/[0.06]'} transition active:scale-90">
@@ -968,9 +946,9 @@
     }
 
     function renderActionRow(item, type, postId, commentId = null) {
-      const pArg = JSON.stringify(String(postId));
-      const cArg = commentId ? JSON.stringify(String(commentId)) : 'null';
-      const tArg = JSON.stringify(type);
+      const pArg = JSON.stringify(String(postId)).replace(/'/g, '&#39;');
+      const cArg = commentId ? JSON.stringify(String(commentId)).replace(/'/g, '&#39;') : 'null';
+      const tArg = JSON.stringify(String(type)).replace(/'/g, '&#39;');
 
       const replyCount = type === 'post'
         ? (Array.isArray(item.comments) && item.comments.length > 0
@@ -1062,6 +1040,7 @@
     function renderFeed() {
       const container = document.getElementById('feedContainer');
       const loadMoreWrap = document.getElementById('feedLoadMoreWrap');
+      if (!container || !loadMoreWrap) return;
 
       if (isInitialFeedLoading) {
         container.innerHTML = renderFeedSkeletons();
@@ -1084,7 +1063,7 @@
 
       container.innerHTML = posts.map(post => {
         const authorObj = { name: post.author, photoUrl: post.photoUrl, initials: post.initials };
-        const pArg = JSON.stringify(String(post.id));
+        const pArg = JSON.stringify(String(post.id)).replace(/'/g, '&#39;');
         const isVerified = resolveVerifiedStatus(post.authorId, post.authorVerified);
 
         return `
@@ -1121,30 +1100,35 @@
     }
 
     async function loadMoreFeedPosts() {
-      if (isLoadingMoreFeed || !feedHasMore || !window.LentaBackend?.isReady()) return;
+      if (isLoadingMoreFeed || !feedHasMore || !window.LentaBackend?.isReady?.()) return;
       const btn = document.getElementById('feedLoadMoreBtn');
       isLoadingMoreFeed = true;
-      btn.disabled = true;
-      btn.textContent = 'Yuklanmoqda...';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Yuklanmoqda...';
+      }
 
       try {
         const res = await window.LentaBackend.fetchMorePosts(currentUser.id, feedLastDoc, FEED_PAGE_SIZE);
+        const incoming = Array.isArray(res?.posts) ? res.posts : [];
         const existingIds = new Set([...liveFirestorePosts, ...extraPaginatedPosts].map(p => String(p.id)));
-        const fresh = res.posts.filter(p => !existingIds.has(String(p.id)));
+        const fresh = incoming.filter(p => !existingIds.has(String(p.id)));
         extraPaginatedPosts = [...extraPaginatedPosts, ...fresh];
-        feedLastDoc = res.lastDoc;
-        feedHasMore = res.hasMore;
+        feedLastDoc = res?.lastDoc ?? null;
+        feedHasMore = Boolean(res?.hasMore);
         renderFeed();
       } catch (err) {
-        showToast('Qo‘shimcha postlarni yuklashda xatolik');
+        console.warn('[Feed loadMore]:', err);
+        if (typeof showToast === 'function') showToast('Qo‘shimcha postlarni yuklashda xatolik');
       } finally {
         isLoadingMoreFeed = false;
-        btn.disabled = false;
-        btn.textContent = 'Yana yuklash';
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Yana yuklash';
+        }
       }
     }
 
-    
     // =========================================================================
     // DETAIL VIEW VA CHUQUR DARAXTSIMON IZOHLAR
     // =========================================================================
@@ -1320,6 +1304,7 @@
       });
     }
 
+    
     // Rekursiv izohlar va javoblar daraxtini chizish (cheksiz chuqurlik)
     function renderCommentNodeHTML(node, postId, depth = 0) {
       const userObj = { name: node.author, photoUrl: node.photoUrl, initials: node.initials };
@@ -1435,7 +1420,6 @@
       }
     }
 
-    
     // =========================================================================
     // HARAKATLAR MENYUSI, TAHRIRLASH VA TASDIQLANGAN O‘CHIRISH
     // =========================================================================
@@ -1836,7 +1820,6 @@
       }
     }
 
-    
     // =========================================================================
     // ATOMIK LIKE VA SAVE (XATOLAR YASHIRILMAYDI)
     // =========================================================================
@@ -2471,7 +2454,6 @@
         haptic('medium');
         closeVerifyConfirmModal();
 
-        
         // Kesh va barcha ko‘rinishlardagi verified holatini darhol yangilash
         window.LentaBackend?.setCachedUserVerified(targetUserId, verified);
         const dir = store.getJSON('lenta_users_v1', {});
@@ -2565,7 +2547,6 @@
       document.getElementById('adminModal').classList.add('hidden');
     }
 
-    
     // =========================================================================
     // SCROLL, VAQTNI AVTO-YANGILASH VA FIREBASE ULANISHI
     // =========================================================================
@@ -2648,22 +2629,17 @@
         isInitialFeedLoading = false;
         updateConnectionUI('local', 'Firebase moduli yuklanmadi. Mahalliy rejimda ishlamoqda.');
         renderFeed();
-        refreshLocalUnreadBadge(false);
         return;
       }
 
       try {
         const synced = await window.LentaBackend.syncUser(currentUser);
-        if (synced) {
-          currentUser = synced;
-          renderFloatingNav('home');
-        }
+        if (synced) currentUser = synced;
       } catch (err) {
         showToast(`Profil sinxronizatsiyasi xatosi: ${err.message || 'ruxsat xatosi'}`);
       }
 
       startFeedSubscription();
-      startUnreadNotificationsSubscription();
 
       const urlPostId = new URLSearchParams(window.location.search).get('post');
       if (urlPostId && !activePostId) {
@@ -2686,34 +2662,12 @@
       updateConnectionUI('error', 'Internet aloqasi uzildi.');
     });
 
-    window.addEventListener('storage', (e) => {
-      if (!e.key || e.key === `lenta_notifications_user_${currentUser.id}`) {
-        refreshLocalUnreadBadge(true);
-      }
-    });
-
-    window.addEventListener('pageshow', (e) => {
-      if (e.persisted && appMode === 'firebase' && window.LentaBackend?.isReady()) {
-        startUnreadNotificationsSubscription();
-      } else {
-        refreshLocalUnreadBadge(false);
-      }
-    });
-
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) {
-        refreshLocalUnreadBadge(false);
-      }
-    });
-
     // Sahifadan chiqilganda barcha realtime listenerlarni to‘xtatish
     window.addEventListener('beforeunload', () => {
       if (typeof unsubFeedListener === 'function') unsubFeedListener();
-      stopUnreadNotificationsSubscription();
       cleanupDetailListeners();
     });
 
-    unreadNotifCount = getLocalUnreadNotificationsCount();
     document.getElementById('commentBoxAvatar').innerHTML = renderAvatarHTML(currentUser, 'w-8 h-8 text-xs');
     renderFloatingNav('home');
     renderFeed();
@@ -2725,8 +2679,6 @@
       window.addEventListener('lenta-firebase-ready', initFirebaseFlow, { once: true });
       window.addEventListener('lenta-firebase-error', () => {
         isInitialFeedLoading = false;
-        stopUnreadNotificationsSubscription();
-        refreshLocalUnreadBadge(false);
         updateConnectionUI('local', 'Firebase ulanmadi — mahalliy rejim faol.');
         renderFeed();
       }, { once: true });
