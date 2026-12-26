@@ -740,4 +740,1499 @@
       <div id="feedSentinel" class="sentinel"></div>
     </main>
 
-    <!-- Sear
+    <!-- Search View -->
+    <section id="searchView" class="view" hidden>
+      <div class="search-box-wrap">
+        <input id="searchInput" class="search-input" type="search" placeholder="Foydalanuvchi yoki post qidirish..." autocomplete="off" />
+      </div>
+      <div class="sub-tabs">
+        <button class="sub-tab active" data-search-tab="posts" type="button">Postlar</button>
+        <button class="sub-tab" data-search-tab="users" type="button">Foydalanuvchilar</button>
+      </div>
+      <div id="searchResults">
+        <div class="state-box"><p>Qidirish uchun matn kiriting.</p></div>
+      </div>
+    </section>
+
+    <!-- Profile View -->
+    <section id="profileView" class="view" hidden>
+      <div id="profileHeader"></div>
+      <div id="profileSubTabs" class="sub-tabs">
+        <button class="sub-tab active" data-profile-tab="posts" type="button">Postlar</button>
+        <button id="savedTabBtn" class="sub-tab" data-profile-tab="saved" type="button">Saqlangan</button>
+      </div>
+      <div id="profileList"></div>
+      <div id="profileSentinel" class="sentinel"></div>
+    </section>
+
+    <!-- Post Detail View -->
+    <section id="detailView" class="view" hidden>
+      <div id="detailPost"></div>
+      <div id="replyBanner" class="reply-banner" hidden>
+        <span><strong id="replyBannerUser"></strong> ga javob</span>
+        <button id="cancelReplyBtn" type="button" class="muted">Bekor</button>
+      </div>
+      <form id="commentForm" class="comment-composer">
+        <textarea id="commentInput" rows="1" maxlength="1000" placeholder="Izoh yozing..."></textarea>
+        <button id="commentSubmitBtn" class="btn-post-top" type="submit" disabled>Yuborish</button>
+      </form>
+      <div id="commentsList"></div>
+    </section>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Asosiy navigatsiya">
+      <button class="nav-item active" data-nav="home" type="button">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5L12 3z"/></svg>
+        <span>Home</span>
+      </button>
+      <button class="nav-item" data-nav="search" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+        <span>Search</span>
+      </button>
+      <a class="nav-item" data-nav="notification" href="notification.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span>Notification</span>
+        <span id="notifBadge" class="badge" hidden>0</span>
+      </a>
+      <button class="nav-item" data-nav="profile" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+        <span>Profile</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Overlay -->
+  <div id="overlay" class="overlay"></div>
+
+  <!-- Compose / Edit Bottom Sheet -->
+  <div id="composeSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="composeTitle">
+    <div class="sheet-grab"></div>
+    <div class="sheet-head">
+      <button id="cancelComposeBtn" type="button" class="muted">Bekor qilish</button>
+      <strong id="composeTitle" style="font-size:15px;">Yangi post</strong>
+      <button id="submitComposeBtn" type="button" class="btn-post-top" disabled>Post</button>
+    </div>
+    <div class="sheet-body">
+      <textarea id="composeInput" class="compose-textarea" maxlength="1000" placeholder="Nima haqida o‘ylayapsiz?"></textarea>
+      <div class="compose-foot"><span id="composeCounter">0 / 1000</span></div>
+    </div>
+  </div>
+
+  <!-- Post Action Menu Sheet -->
+  <div id="menuSheet" class="sheet compact" role="dialog" aria-modal="true">
+    <div class="sheet-grab"></div>
+    <button id="menuEditBtn" class="menu-option" type="button">Tahrirlash</button>
+    <button id="menuDeleteBtn" class="menu-option danger" type="button">O‘chirish</button>
+    <button id="menuCancelBtn" class="menu-option muted" type="button">Bekor qilish</button>
+  </div>
+
+  <!-- Delete Confirmation Dialog -->
+  <div id="confirmDialog" class="dialog" role="alertdialog" aria-modal="true">
+    <h3>Postni o‘chirish</h3>
+    <p>Ushbu post butunlay o‘chiriladi (serverdan yashiriladi). Davom etasizmi?</p>
+    <div class="dialog-actions">
+      <button id="confirmDeleteBtn" class="btn-danger" type="button">O‘chirish</button>
+      <button id="cancelDeleteBtn" class="btn-secondary" type="button">Bekor qilish</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // Frontendda maxfiy kalitlar saqlanmaydi. API bazaviy manzili ixtiyoriy ravishda window.U_API_BASE orqali beriladi.
+      const API_BASE = (window.U_API_BASE || '').replace(/\/$/, '');
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+
+      const state = {
+        user: null,
+        token: null,
+        unreadCount: 0,
+        activeTab: 'home',
+        previousTabBeforeDetail: 'home',
+        savedScrollY: 0,
+        posts: [],
+        postsMap: new Map(),
+        feedCursor: null,
+        feedHasMore: true,
+        feedLoading: false,
+        pendingNewPosts: [],
+        detailPostId: null,
+        comments: [],
+        replyToCommentId: null,
+        replyToUsername: '',
+        searchQuery: '',
+        searchTab: 'posts',
+        searchResults: { posts: [], users: [] },
+        profileUserId: null,
+        profileUser: null,
+        profileIsFollowing: false,
+        profileTab: 'posts',
+        profilePosts: [],
+        profileCursor: null,
+        profileHasMore: true,
+        profileLoading: false,
+        editingPostId: null,
+        menuPostId: null,
+        deletingPostId: null,
+        submittingCompose: false,
+        submittingComment: false,
+        deletingPost: false,
+        inFlight: new Set(),
+        seenViewIds: new Set(),
+        viewTimers: new Map(),
+        sse: null,
+        pollTimer: null
+      };
+
+      const el = {
+        headerBackBtn: document.getElementById('headerBackBtn'),
+        headerTitle: document.getElementById('headerTitle'),
+        openComposeBtn: document.getElementById('openComposeBtn'),
+        newPostsPill: document.getElementById('newPostsPill'),
+        authState: document.getElementById('authState'),
+        authStateTitle: document.getElementById('authStateTitle'),
+        authStateMsg: document.getElementById('authStateMsg'),
+        authRetryBtn: document.getElementById('authRetryBtn'),
+        homeView: document.getElementById('homeView'),
+        feedList: document.getElementById('feedList'),
+        feedSentinel: document.getElementById('feedSentinel'),
+        searchView: document.getElementById('searchView'),
+        searchInput: document.getElementById('searchInput'),
+        searchResults: document.getElementById('searchResults'),
+        profileView: document.getElementById('profileView'),
+        profileHeader: document.getElementById('profileHeader'),
+        savedTabBtn: document.getElementById('savedTabBtn'),
+        profileList: document.getElementById('profileList'),
+        profileSentinel: document.getElementById('profileSentinel'),
+        detailView: document.getElementById('detailView'),
+        detailPost: document.getElementById('detailPost'),
+        replyBanner: document.getElementById('replyBanner'),
+        replyBannerUser: document.getElementById('replyBannerUser'),
+        cancelReplyBtn: document.getElementById('cancelReplyBtn'),
+        commentForm: document.getElementById('commentForm'),
+        commentInput: document.getElementById('commentInput'),
+        commentSubmitBtn: document.getElementById('commentSubmitBtn'),
+        commentsList: document.getElementById('commentsList'),
+        notifBadge: document.getElementById('notifBadge'),
+        overlay: document.getElementById('overlay'),
+        composeSheet: document.getElementById('composeSheet'),
+        composeTitle: document.getElementById('composeTitle'),
+        composeInput: document.getElementById('composeInput'),
+        composeCounter: document.getElementById('composeCounter'),
+        cancelComposeBtn: document.getElementById('cancelComposeBtn'),
+        submitComposeBtn: document.getElementById('submitComposeBtn'),
+        menuSheet: document.getElementById('menuSheet'),
+        menuEditBtn: document.getElementById('menuEditBtn'),
+        menuDeleteBtn: document.getElementById('menuDeleteBtn'),
+        menuCancelBtn: document.getElementById('menuCancelBtn'),
+        confirmDialog: document.getElementById('confirmDialog'),
+        confirmDeleteBtn: document.getElementById('confirmDeleteBtn'),
+        cancelDeleteBtn: document.getElementById('cancelDeleteBtn'),
+        toast: document.getElementById('toast')
+      };
+
+      /* ---------- Security & Formatting Helpers ---------- */
+      const VERIFIED_ICON = '<span class="verified" title="Tasdiqlangan"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M12 2l2.4 1.9 3-.3 1.2 2.8 2.8 1.2-.3 3L23 13l-1.9 2.4.3 3-2.8 1.2-1.2 2.8-3-.3L12 24l-2.4-1.9-3 .3-1.2-2.8-2.8-1.2.3-3L1 13l1.9-2.4-.3-3 2.8-1.2 1.2-2.8 3 .3L12 2zm-1.1 13.7l5-5-1.4-1.4-3.6 3.6-1.8-1.8-1.4 1.4 3.2 3.2z"/></svg></span>';
+
+      function escapeHtml(val) {
+        return String(val ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function safeUrl(raw) {
+        if (!raw) return '';
+        try {
+          const parsed = new URL(String(raw), window.location.origin);
+          if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+          return '';
+        } catch (err) {
+          console.error('[U] Noto‘g‘ri URL:', err);
+          return '';
+        }
+      }
+
+      function formatTime(input) {
+        if (!input) return '';
+        const ms = typeof input === 'number'
+          ? input
+          : (typeof input === 'object' && typeof input._seconds === 'number')
+            ? input._seconds * 1000
+            : Date.parse(input);
+        if (!Number.isFinite(ms)) return '';
+        const diff = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+        if (diff < 60) return diff < 10 ? 'hozir' : `${diff} s`;
+        if (diff < 3600) return `${Math.floor(diff / 60)} daq`;
+        if (diff < 86400) return `${Math.floor(diff / 3600)} soat`;
+        if (diff < 604800) return `${Math.floor(diff / 86400)} kun`;
+        return new Date(ms).toLocaleDateString('uz-UZ', { day: 'numeric', month: 'short' });
+      }
+
+      function formatFullTime(input) {
+        if (!input) return '';
+        const ms = typeof input === 'number'
+          ? input
+          : (typeof input === 'object' && typeof input._seconds === 'number')
+            ? input._seconds * 1000
+            : Date.parse(input);
+        if (!Number.isFinite(ms)) return '';
+        return new Date(ms).toLocaleString('uz-UZ', {
+          hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short', year: 'numeric'
+        });
+      }
+
+      function formatCount(n) {
+        const num = Number(n) || 0;
+        if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+        if (num >= 1000) return `${(num / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+        return String(num);
+      }
+
+      function renderAvatar(author, cls = '') {
+        const name = `${author?.firstName || ''} ${author?.lastName || ''}`.trim() || author?.username || 'U';
+        const initial = escapeHtml(name.charAt(0).toUpperCase());
+        const url = safeUrl(author?.photoUrl);
+        if (url) {
+          return `<div class="avatar ${cls}" data-initial="${initial}"><img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" loading="lazy" /></div>`;
+        }
+        return `<div class="avatar ${cls}">${initial}</div>`;
+      }
+
+      // Rasm yuklanmasa avtomatik bosh harfga o‘tish (inline onerror siz, XSS-xavfsiz)
+      document.addEventListener('error', (ev) => {
+        const target = ev.target;
+        if (target && target.tagName === 'IMG' && target.parentElement?.classList.contains('avatar')) {
+          const parent = target.parentElement;
+          parent.textContent = parent.dataset.initial || 'U';
+        }
+      }, true);
+
+      let toastTimer = null;
+      function showToast(msg, isError = false) {
+        clearTimeout(toastTimer);
+        el.toast.textContent = msg;
+        el.toast.classList.toggle('error', isError);
+        el.toast.classList.add('show');
+        toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2800);
+      }
+
+      function haptic(type = 'light') {
+        try {
+          if (!tg || !tg.isVersionAtLeast || !tg.isVersionAtLeast('6.1')) return;
+          if (type === 'success' || type === 'error') {
+            tg.HapticFeedback.notificationOccurred(type);
+          } else {
+            tg.HapticFeedback.impactOccurred(type);
+          }
+        } catch (err) {
+          console.error('[U] HapticFeedback xatosi:', err);
+        }
+      }
+
+      /* ---------- Network ---------- */
+      async function apiFetch(path, options = {}) {
+        const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+        if (state.token) headers.Authorization = `Bearer ${state.token}`;
+        const res = await fetch(`${API_BASE}${path}`, Object.assign({}, options, {
+          headers,
+          credentials: 'include'
+        }));
+        let payload = null;
+        try {
+          payload = await res.json();
+        } catch (err) {
+          console.error('[U] JSON javob o‘qilmadi:', err);
+        }
+        if (!res.ok) {
+          const err = new Error(payload?.error || `Server xatosi (${res.status})`);
+          err.status = res.status;
+          throw err;
+        }
+        return payload;
+      }
+
+      /* ---------- Telegram Setup & Auth ---------- */
+      function initTelegram() {
+        if (!tg) return;
+        try {
+          tg.ready();
+          tg.expand();
+          tg.setHeaderColor?.('#000000');
+          tg.setBackgroundColor?.('#000000');
+          if (typeof tg.requestFullscreen === 'function' && tg.isVersionAtLeast?.('8.0')) {
+            tg.requestFullscreen();
+          }
+          if (tg.isVersionAtLeast?.('6.1')) {
+            tg.BackButton.onClick(handleBack);
+          }
+        } catch (err) {
+          console.error('[U] Telegram WebApp sozlash xatosi:', err);
+        }
+      }
+
+      async function authenticate() {
+        showAuthState('Tekshirilmoqda...', 'Telegram hisobingiz serverda tasdiqlanmoqda.', false);
+        const initData = tg?.initData || '';
+        if (!initData) {
+          showAuthState(
+            'Telegram orqali oching',
+            'Xavfsiz avtorizatsiya uchun ilovani Telegram Mini App ichidan ishga tushiring.',
+            false
+          );
+          return false;
+        }
+        try {
+          const data = await apiFetch('/api/auth/telegram', {
+            method: 'POST',
+            body: JSON.stringify({ initData })
+          });
+          state.user = data.user;
+          state.token = data.token;
+          updateBadge(data.unreadCount || 0);
+          el.authState.hidden = true;
+          connectNotificationStream();
+          return true;
+        } catch (err) {
+          console.error('[U] Autentifikatsiya xatosi:', err);
+          showAuthState(
+            'Avtorizatsiya amalga oshmadi',
+            err.message || 'Server bilan bog‘lanishda xatolik yuz berdi.',
+            true
+          );
+          return false;
+        }
+      }
+
+      function showAuthState(title, msg, showRetry) {
+        el.homeView.hidden = true;
+        el.searchView.hidden = true;
+        el.profileView.hidden = true;
+        el.detailView.hidden = true;
+        el.authState.hidden = false;
+        el.authStateTitle.textContent = title;
+        el.authStateMsg.textContent = msg;
+        el.authRetryBtn.hidden = !showRetry;
+      }
+
+      
+      /* ---------- Real-time Notification Badge ---------- */
+      function updateBadge(count) {
+        state.unreadCount = Math.max(0, Number(count) || 0);
+        if (state.unreadCount > 0) {
+          el.notifBadge.textContent = state.unreadCount > 99 ? '99+' : String(state.unreadCount);
+          el.notifBadge.hidden = false;
+        } else {
+          el.notifBadge.hidden = true;
+        }
+      }
+
+      function connectNotificationStream() {
+        if (state.sse) {
+          state.sse.close();
+          state.sse = null;
+        }
+        if (typeof EventSource !== 'undefined') {
+          try {
+            const url = `${API_BASE}/api/notifications/stream`;
+            const sse = new EventSource(url, { withCredentials: true });
+            sse.addEventListener('notification', (ev) => {
+              try {
+                const payload = JSON.parse(ev.data);
+                if (typeof payload.unreadCount === 'number') updateBadge(payload.unreadCount);
+              } catch (err) {
+                console.error('[U] SSE ma‘lumot xatosi:', err);
+              }
+            });
+            sse.onerror = () => {
+              sse.close();
+              state.sse = null;
+              startBadgePolling();
+            };
+            state.sse = sse;
+            return;
+          } catch (err) {
+            console.error('[U] SSE ochishda xato:', err);
+          }
+        }
+        startBadgePolling();
+      }
+
+      function startBadgePolling() {
+        if (state.pollTimer) return;
+        state.pollTimer = setInterval(async () => {
+          if (document.visibilityState !== 'visible' || !state.user) return;
+          try {
+            const data = await apiFetch('/api/notifications/unread-count');
+            updateBadge(data.unreadCount);
+          } catch (err) {
+            console.error('[U] Unread count yangilash xatosi:', err);
+          }
+        }, 15000);
+      }
+
+      /* ---------- Post HTML & Skeleton ---------- */
+      function skeletonHtml(count = 4) {
+        return Array.from({ length: count }, () => `
+          <div class="skeleton-item">
+            <div class="sk sk-circle"></div>
+            <div>
+              <div class="sk sk-line short"></div>
+              <div class="sk sk-line full"></div>
+              <div class="sk sk-line med"></div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function fullNameOf(u) {
+        const name = `${u?.firstName || ''} ${u?.lastName || ''}`.trim();
+        return name || u?.username || 'Foydalanuvchi';
+      }
+
+      function buildPostCard(post, isDetail = false) {
+        const a = post.author || {};
+        const isOwner = state.user && String(post.authorId) === String(state.user.id);
+        const verifiedHtml = a.verified ? VERIFIED_ICON : '';
+        const handle = a.username ? `@${escapeHtml(a.username)}` : '';
+        const likedCls = post.likedByMe ? 'liked' : '';
+        const savedCls = post.savedByMe ? 'saved' : '';
+        const editedHtml = post.editedAt ? `<div class="edited-tag">Tahrirlangan</div>` : '';
+
+        const menuBtn = isOwner
+          ? `<button class="more-btn" type="button" data-action="menu" data-post-id="${escapeHtml(post.id)}" aria-label="Menyu">
+               <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+             </button>`
+          : '';
+
+        const actionsHtml = `
+          <div class="actions">
+            <button class="action-btn ${likedCls}" type="button" data-action="like" data-post-id="${escapeHtml(post.id)}" aria-label="Like">
+              <svg viewBox="0 0 24 24" fill="${post.likedByMe ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+              <span data-like-count="${escapeHtml(post.id)}">${formatCount(post.likesCount)}</span>
+            </button>
+            <button class="action-btn" type="button" data-action="comment" data-post-id="${escapeHtml(post.id)}" aria-label="Comment">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+              <span data-comment-count="${escapeHtml(post.id)}">${formatCount(post.commentsCount)}</span>
+            </button>
+            <span class="action-btn static" aria-label="View">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20v-11"/></svg>
+              <span data-view-count="${escapeHtml(post.id)}">${formatCount(post.viewsCount)}</span>
+            </span>
+            <button class="action-btn ${savedCls}" type="button" data-action="save" data-post-id="${escapeHtml(post.id)}" aria-label="Save">
+              <svg viewBox="0 0 24 24" fill="${post.savedByMe ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+            </button>
+            <button class="action-btn" type="button" data-action="share" data-post-id="${escapeHtml(post.id)}" aria-label="Share">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+            </button>
+          </div>
+        `;
+
+        if (isDetail) {
+          return `
+            <article class="post detail-main" data-post-card="${escapeHtml(post.id)}">
+              <div class="post-head">
+                <div class="author-meta" data-action="profile" data-user-id="${escapeHtml(post.authorId)}" style="gap:10px;cursor:pointer;">
+                  ${renderAvatar(a)}
+                  <div style="min-width:0;">
+                    <div style="display:flex;align-items:center;gap:4px;">
+                      <span class="author-name">${escapeHtml(fullNameOf(a))}</span>${verifiedHtml}
+                    </div>
+                    <div class="author-handle">${handle}</div>
+                  </div>
+                </div>
+                ${menuBtn}
+              </div>
+              <div class="post-text">${escapeHtml(post.text)}</div>
+              ${editedHtml}
+              <div class="detail-meta-row">
+                <span>${escapeHtml(formatFullTime(post.createdAt))}</span>
+                <span>·</span>
+                <span><strong data-view-count="${escapeHtml(post.id)}">${formatCount(post.viewsCount)}</strong> ko‘rish</span>
+              </div>
+              ${actionsHtml}
+            </article>
+          `;
+        }
+
+        return `
+          <article class="post" data-post-card="${escapeHtml(post.id)}" data-action="open-detail" data-post-id="${escapeHtml(post.id)}">
+            <div data-action="profile" data-user-id="${escapeHtml(post.authorId)}" style="cursor:pointer;">${renderAvatar(a)}</div>
+            <div class="post-body">
+              <div class="post-head">
+                <div class="author-meta" data-action="profile" data-user-id="${escapeHtml(post.authorId)}" style="cursor:pointer;">
+                  <span class="author-name">${escapeHtml(fullNameOf(a))}</span>${verifiedHtml}
+                  ${handle ? `<span class="author-handle">${handle}</span>` : ''}
+                  <span class="dot-sep">·</span>
+                  <span class="time">${escapeHtml(formatTime(post.createdAt))}</span>
+                </div>
+                ${menuBtn}
+              </div>
+              <div class="post-text">${escapeHtml(post.text)}</div>
+              ${editedHtml}
+              ${actionsHtml}
+            </div>
+          </article>
+        `;
+      }
+
+      /* ---------- 50% View Tracking (IntersectionObserver) ---------- */
+      const viewObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          const postId = entry.target.dataset.postCard;
+          if (!postId || !state.user) return;
+          const post = state.postsMap.get(postId);
+          if (!post || String(post.authorId) === String(state.user.id) || state.seenViewIds.has(postId)) {
+            return;
+          }
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+            if (state.viewTimers.has(postId)) return;
+            const timer = setTimeout(() => {
+              state.viewTimers.delete(postId);
+              sendViewEvent(postId);
+            }, 350);
+            state.viewTimers.set(postId, timer);
+          } else if (state.viewTimers.has(postId)) {
+            clearTimeout(state.viewTimers.get(postId));
+            state.viewTimers.delete(postId);
+          }
+        });
+      }, { threshold: [0.5] });
+
+      function observeCards(container) {
+        container.querySelectorAll('[data-post-card]').forEach((card) => viewObserver.observe(card));
+      }
+
+      async function sendViewEvent(postId) {
+        if (state.seenViewIds.has(postId) || state.inFlight.has(`view:${postId}`)) return;
+        state.inFlight.add(`view:${postId}`);
+        try {
+          const data = await apiFetch(`/api/posts/${encodeURIComponent(postId)}/view`, { method: 'POST' });
+          state.seenViewIds.add(postId);
+          const post = state.postsMap.get(postId);
+          if (post && typeof data.viewsCount === 'number') {
+            post.viewsCount = data.viewsCount;
+            syncPostMetricsInDOM(postId);
+          }
+        } catch (err) {
+          console.error('[U] View hisoblash xatosi:', err);
+        } finally {
+          state.inFlight.delete(`view:${postId}`);
+        }
+      }
+
+      /* ---------- Feed Loading & Pagination ---------- */
+      function registerPosts(items) {
+        items.forEach((p) => state.postsMap.set(String(p.id), p));
+      }
+
+      async function loadFeed(reset = false) {
+        if (state.feedLoading || (!reset && !state.feedHasMore)) return;
+        state.feedLoading = true;
+        if (reset) {
+          state.feedCursor = null;
+          state.feedHasMore = true;
+          el.feedList.innerHTML = skeletonHtml(4);
+        } else {
+          el.feedSentinel.textContent = 'Yuklanmoqda...';
+        }
+
+        try {
+          const q = new URLSearchParams({ limit: '20' });
+          if (state.feedCursor) q.set('cursor', state.feedCursor);
+          const data = await apiFetch(`/api/posts?${q.toString()}`);
+          const items = Array.isArray(data.items) ? data.items : [];
+          registerPosts(items);
+
+          if (reset) {
+            state.posts = items;
+            if (items.length === 0) {
+              el.feedList.innerHTML = '<div class="state-box"><h3>Hozircha postlar yo‘q</h3><p>Birinchi postni yozing.</p></div>';
+            } else {
+              el.feedList.innerHTML = items.map((p) => buildPostCard(p)).join('');
+              observeCards(el.feedList);
+            }
+          } else {
+            state.posts.push(...items);
+            const frag = document.createElement('div');
+            frag.innerHTML = items.map((p) => buildPostCard(p)).join('');
+            while (frag.firstChild) el.feedList.appendChild(frag.firstChild);
+            observeCards(el.feedList);
+          }
+
+          state.feedCursor = data.nextCursor || null;
+          state.feedHasMore = Boolean(state.feedCursor);
+          el.feedSentinel.textContent = state.feedHasMore ? '' : (state.posts.length ? 'Hammasi yuklandi' : '');
+        } catch (err) {
+          console.error('[U] Feed yuklash xatosi:', err);
+          showToast(err.message || 'Tarmoq xatosi', true);
+          if (reset) {
+            el.feedList.innerHTML = '<div class="state-box"><h3>Yuklab bo‘lmadi</h3><p>Internet aloqasini tekshiring.</p><button class="btn-post-top" type="button" data-action="retry-feed">Qayta urinish</button></div>';
+          }
+          el.feedSentinel.textContent = '';
+        } finally {
+          state.feedLoading = false;
+        }
+      }
+
+      // Infinite scroll observer
+      const infiniteObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting || !state.user) return;
+          if (entry.target === el.feedSentinel && state.activeTab === 'home' && !state.detailPostId) {
+            loadFeed(false);
+          } else if (entry.target === el.profileSentinel && state.activeTab === 'profile' && !state.detailPostId) {
+            loadProfilePosts(false);
+          }
+        });
+      }, { rootMargin: '240px' });
+      infiniteObserver.observe(el.feedSentinel);
+      infiniteObserver.observe(el.profileSentinel);
+
+      /* ---------- Sync DOM Metrics ---------- */
+      function syncPostMetricsInDOM(postId) {
+        const post = state.postsMap.get(String(postId));
+        if (!post) return;
+        document.querySelectorAll(`[data-like-count="${CSS.escape(String(postId))}"]`).forEach((node) => {
+          node.textContent = formatCount(post.likesCount);
+          const btn = node.closest('[data-action="like"]');
+          if (btn) {
+            btn.classList.toggle('liked', Boolean(post.likedByMe));
+            const svg = btn.querySelector('svg');
+            if (svg) svg.setAttribute('fill', post.likedByMe ? 'currentColor' : 'none');
+          }
+        });
+        document.querySelectorAll(`[data-comment-count="${CSS.escape(String(postId))}"]`).forEach((node) => {
+          node.textContent = formatCount(post.commentsCount);
+        });
+        document.querySelectorAll(`[data-view-count="${CSS.escape(String(postId))}"]`).forEach((node) => {
+          node.textContent = formatCount(post.viewsCount);
+        });
+        document.querySelectorAll(`[data-action="save"][data-post-id="${CSS.escape(String(postId))}"]`).forEach((btn) => {
+          btn.classList.toggle('saved', Boolean(post.savedByMe));
+          const svg = btn.querySelector('svg');
+          if (svg) svg.setAttribute('fill', post.savedByMe ? 'currentColor' : 'none');
+        });
+      }
+
+      function replacePostInDOM(post) {
+        state.postsMap.set(String(post.id), post);
+        const idx = state.posts.findIndex((p) => String(p.id) === String(post.id));
+        if (idx >= 0) state.posts[idx] = post;
+        const pIdx = state.profilePosts.findIndex((p) => String(p.id) === String(post.id));
+        if (pIdx >= 0) state.profilePosts[pIdx] = post;
+
+        document.querySelectorAll(`[data-post-card="${CSS.escape(String(post.id))}"]`).forEach((card) => {
+          const isDetail = card.classList.contains('detail-main');
+          const wrap = document.createElement('div');
+          wrap.innerHTML = buildPostCard(post, isDetail).trim();
+          const newCard = wrap.firstElementChild;
+          if (newCard) {
+            card.replaceWith(newCard);
+            viewObserver.observe(newCard);
+          }
+        });
+      }
+
+      function removePostFromDOM(postId) {
+        state.postsMap.delete(String(postId));
+        state.posts = state.posts.filter((p) => String(p.id) !== String(postId));
+        state.profilePosts = state.profilePosts.filter((p) => String(p.id) !== String(postId));
+        document.querySelectorAll(`[data-post-card="${CSS.escape(String(postId))}"]`).forEach((node) => node.remove());
+      }
+
+      /* ---------- Optimistic Actions (Like / Save / Share) ---------- */
+      async function toggleLike(postId) {
+        const key = `like:${postId}`;
+        if (state.inFlight.has(key)) return;
+        const post = state.postsMap.get(String(postId));
+        if (!post) return;
+
+        const prevLiked = Boolean(post.likedByMe);
+        const prevCount = Number(post.likesCount) || 0;
+        post.likedByMe = !prevLiked;
+        post.likesCount = Math.max(0, prevCount + (prevLiked ? -1 : 1));
+        syncPostMetricsInDOM(postId);
+        haptic('light');
+
+        state.inFlight.add(key);
+        try {
+          const data = await apiFetch(`/api/posts/${encodeURIComponent(postId)}/like`, { method: 'POST' });
+          post.likedByMe = Boolean(data.liked);
+          post.likesCount = Number(data.likesCount) || 0;
+          syncPostMetricsInDOM(postId);
+        } catch (err) {
+          console.error('[U] Like xatosi:', err);
+          post.likedByMe = prevLiked;
+          post.likesCount = prevCount;
+          syncPostMetricsInDOM(postId);
+          showToast(err.message || 'Like amalga oshmadi', true);
+          haptic('error');
+        } finally {
+          state.inFlight.delete(key);
+        }
+      }
+
+      async function toggleSave(postId) {
+        const key = `save:${postId}`;
+        if (state.inFlight.has(key)) return;
+        const post = state.postsMap.get(String(postId));
+        if (!post) return;
+
+        const prevSaved = Boolean(post.savedByMe);
+        post.savedByMe = !prevSaved;
+        syncPostMetricsInDOM(postId);
+        haptic('light');
+
+        state.inFlight.add(key);
+        try {
+          const data = await apiFetch(`/api/posts/${encodeURIComponent(postId)}/save`, { method: 'POST' });
+          post.savedByMe = Boolean(data.saved);
+          syncPostMetricsInDOM(postId);
+          showToast(post.savedByMe ? 'Saqlanganlarga qo‘shildi' : 'Saqlanganlardan olib tashlandi');
+        } catch (err) {
+          console.error('[U] Save xatosi:', err);
+          post.savedByMe = prevSaved;
+          syncPostMetricsInDOM(postId);
+          showToast(err.message || 'Saqlash amalga oshmadi', true);
+        } finally {
+          state.inFlight.delete(key);
+        }
+      }
+
+      async function sharePost(postId) {
+        const post = state.postsMap.get(String(postId));
+        if (!post) return;
+        const shareUrl = `${window.location.origin}${window.location.pathname}?post=${encodeURIComponent(postId)}`;
+        const snippet = post.text.slice(0, 120);
+        try {
+          if (tg?.openTelegramLink) {
+            const tgShare = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(snippet)}`;
+            tg.openTelegramLink(tgShare);
+          } else if (navigator.share) {
+            await navigator.share({ title: 'U', text: snippet, url: shareUrl });
+          } else if (navigator.clipboard) {
+            await navigator.clipboard.writeText(shareUrl);
+            showToast('Havola nusxalandi');
+          }
+        } catch (err) {
+          console.error('[U] Share xatosi:', err);
+          showToast('Ulashishda xatolik', true);
+        }
+      }
+
+      
+      /* ---------- Compose & Edit Bottom Sheet ---------- */
+      function openComposeSheet(editPostId = null) {
+        state.editingPostId = editPostId;
+        if (editPostId) {
+          const post = state.postsMap.get(String(editPostId));
+          if (!post || String(post.authorId) !== String(state.user?.id)) {
+            showToast('Faqat o‘z postingizni tahrirlashingiz mumkin', true);
+            return;
+          }
+          el.composeTitle.textContent = 'Postni tahrirlash';
+          el.submitComposeBtn.textContent = 'Saqlash';
+          el.composeInput.value = post.text || '';
+        } else {
+          el.composeTitle.textContent = 'Yangi post';
+          el.submitComposeBtn.textContent = 'Post';
+          el.composeInput.value = '';
+        }
+        updateComposeState();
+        closeMenuSheet(false);
+        el.overlay.classList.add('open');
+        el.composeSheet.classList.add('open');
+        syncBackButton();
+        setTimeout(() => el.composeInput.focus(), 220);
+      }
+
+      function closeComposeSheet() {
+        el.composeSheet.classList.remove('open');
+        if (!el.menuSheet.classList.contains('open') && !el.confirmDialog.classList.contains('open')) {
+          el.overlay.classList.remove('open');
+        }
+        state.editingPostId = null;
+        el.composeInput.blur();
+        syncBackButton();
+      }
+
+      function updateComposeState() {
+        const len = el.composeInput.value.length;
+        const trimmed = el.composeInput.value.trim();
+        el.composeCounter.textContent = `${len} / 1000`;
+        el.submitComposeBtn.disabled = state.submittingCompose || trimmed.length === 0;
+      }
+
+      async function submitCompose() {
+        const text = el.composeInput.value.trim();
+        if (!text || state.submittingCompose) return;
+        state.submittingCompose = true;
+        el.submitComposeBtn.disabled = true;
+        el.submitComposeBtn.textContent = 'Yuborilmoqda...';
+
+        try {
+          if (state.editingPostId) {
+            const data = await apiFetch(`/api/posts/${encodeURIComponent(state.editingPostId)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ text })
+            });
+            replacePostInDOM(data.post);
+            showToast('Post yangilandi');
+          } else {
+            const data = await apiFetch('/api/posts', {
+              method: 'POST',
+              body: JSON.stringify({ text })
+            });
+            const newPost = data.post;
+            state.postsMap.set(String(newPost.id), newPost);
+            if (window.scrollY > 220 && state.activeTab === 'home' && !state.detailPostId) {
+              state.pendingNewPosts.unshift(newPost);
+              el.newPostsPill.hidden = false;
+            } else {
+              state.posts.unshift(newPost);
+              const emptyBox = el.feedList.querySelector('.state-box');
+              if (emptyBox) el.feedList.innerHTML = '';
+              el.feedList.insertAdjacentHTML('afterbegin', buildPostCard(newPost));
+              observeCards(el.feedList);
+            }
+            if (state.user) state.user.postsCount = (Number(state.user.postsCount) || 0) + 1;
+            showToast('Post joylandi');
+          }
+          haptic('success');
+          closeComposeSheet();
+        } catch (err) {
+          console.error('[U] Post saqlash xatosi:', err);
+          showToast(err.message || 'Saqlashda xatolik yuz berdi', true);
+          haptic('error');
+        } finally {
+          state.submittingCompose = false;
+          el.submitComposeBtn.textContent = state.editingPostId ? 'Saqlash' : 'Post';
+          updateComposeState();
+        }
+      }
+
+      /* ---------- Post Menu & Delete ---------- */
+      function openMenuSheet(postId) {
+        const post = state.postsMap.get(String(postId));
+        if (!post || String(post.authorId) !== String(state.user?.id)) return;
+        state.menuPostId = postId;
+        el.overlay.classList.add('open');
+        el.menuSheet.classList.add('open');
+        syncBackButton();
+      }
+
+      function closeMenuSheet(hideOverlay = true) {
+        el.menuSheet.classList.remove('open');
+        if (hideOverlay && !el.composeSheet.classList.contains('open') && !el.confirmDialog.classList.contains('open')) {
+          el.overlay.classList.remove('open');
+        }
+        syncBackButton();
+      }
+
+      function openDeleteDialog(postId) {
+        state.deletingPostId = postId;
+        closeMenuSheet(false);
+        el.overlay.classList.add('open');
+        el.confirmDialog.classList.add('open');
+        syncBackButton();
+      }
+
+      function closeDeleteDialog() {
+        el.confirmDialog.classList.remove('open');
+        el.overlay.classList.remove('open');
+        state.deletingPostId = null;
+        syncBackButton();
+      }
+
+      async function confirmDeletePost() {
+        const postId = state.deletingPostId;
+        if (!postId || state.deletingPost) return;
+        state.deletingPost = true;
+        el.confirmDeleteBtn.disabled = true;
+        el.confirmDeleteBtn.textContent = 'O‘chirilmoqda...';
+        try {
+          await apiFetch(`/api/posts/${encodeURIComponent(postId)}`, { method: 'DELETE' });
+          removePostFromDOM(postId);
+          if (state.user) state.user.postsCount = Math.max(0, (Number(state.user.postsCount) || 0) - 1);
+          closeDeleteDialog();
+          if (state.detailPostId === postId) closeDetail();
+          showToast('Post o‘chirildi');
+          haptic('success');
+        } catch (err) {
+          console.error('[U] Post o‘chirish xatosi:', err);
+          showToast(err.message || 'O‘chirib bo‘lmadi', true);
+          haptic('error');
+        } finally {
+          state.deletingPost = false;
+          el.confirmDeleteBtn.disabled = false;
+          el.confirmDeleteBtn.textContent = 'O‘chirish';
+        }
+      }
+
+      /* ---------- Post Detail & Threaded Comments ---------- */
+      async function openDetail(postId, focusComment = false, highlightCommentId = null) {
+        if (!state.detailPostId) {
+          state.savedScrollY = window.scrollY;
+          state.previousTabBeforeDetail = state.activeTab;
+        }
+        state.detailPostId = String(postId);
+        state.replyToCommentId = null;
+        state.replyToUsername = '';
+        el.replyBanner.hidden = true;
+        el.homeView.hidden = true;
+        el.searchView.hidden = true;
+        el.profileView.hidden = true;
+        el.detailView.hidden = false;
+        el.newPostsPill.hidden = true;
+        el.headerTitle.textContent = 'Post';
+        el.headerBackBtn.hidden = false;
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        syncBackButton();
+
+        const cached = state.postsMap.get(String(postId));
+        if (cached) {
+          el.detailPost.innerHTML = buildPostCard(cached, true);
+          observeCards(el.detailPost);
+        } else {
+          el.detailPost.innerHTML = skeletonHtml(1);
+        }
+        el.commentsList.innerHTML = skeletonHtml(2);
+
+        try {
+          const [postRes, commentsRes] = await Promise.all([
+            apiFetch(`/api/posts/${encodeURIComponent(postId)}`),
+            apiFetch(`/api/posts/${encodeURIComponent(postId)}/comments`)
+          ]);
+          state.postsMap.set(String(postRes.post.id), postRes.post);
+          el.detailPost.innerHTML = buildPostCard(postRes.post, true);
+          observeCards(el.detailPost);
+          state.comments = Array.isArray(commentsRes.items) ? commentsRes.items : [];
+          renderComments(highlightCommentId);
+          if (focusComment) setTimeout(() => el.commentInput.focus(), 180);
+        } catch (err) {
+          console.error('[U] Post detallarini yuklash xatosi:', err);
+          el.detailPost.innerHTML = `<div class="state-box"><h3>Post topilmadi</h3><p>${escapeHtml(err.message)}</p></div>`;
+          el.commentsList.innerHTML = '';
+        }
+      }
+
+      function closeDetail() {
+        state.detailPostId = null;
+        el.detailView.hidden = true;
+        setTab(state.previousTabBeforeDetail, false);
+        requestAnimationFrame(() => window.scrollTo({ top: state.savedScrollY, behavior: 'instant' }));
+        syncBackButton();
+      }
+
+      function renderComments(highlightCommentId = null) {
+        if (!state.comments.length) {
+          el.commentsList.innerHTML = '<div class="state-box"><p>Hozircha izohlar yo‘q. Birinchi bo‘lib fikr qoldiring.</p></div>';
+          return;
+        }
+        const byId = new Map();
+        const childrenMap = new Map();
+        state.comments.forEach((c) => {
+          byId.set(String(c.id), c);
+          if (c.parentId) {
+            const pKey = String(c.parentId);
+            if (!childrenMap.has(pKey)) childrenMap.set(pKey, []);
+            childrenMap.get(pKey).push(c);
+          }
+        });
+
+        // Root izohlar va ularga tegishli barcha reply'larni yig‘ish
+        const roots = state.comments.filter((c) => !c.parentId || !byId.has(String(c.parentId)));
+
+        function collectReplies(rootId) {
+          const out = [];
+          const stack = (childrenMap.get(String(rootId)) || []).slice();
+          while (stack.length) {
+            const node = stack.shift();
+            out.push(node);
+            const nested = childrenMap.get(String(node.id)) || [];
+            stack.unshift(...nested);
+          }
+          return out.sort((a, b) => Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0));
+        }
+
+        el.commentsList.innerHTML = roots.map((root) => {
+          const replies = collectReplies(root.id);
+          const hasReplies = replies.length > 0;
+          const rHtml = renderCommentRow(root, hasReplies, null, highlightCommentId);
+          const repliesHtml = hasReplies
+            ? `<div class="replies-list">${replies.map((rep, idx) => {
+                const parentObj = byId.get(String(rep.parentId));
+                const mention = parentObj && String(parentObj.id) !== String(root.id)
+                  ? parentObj.author?.username || fullNameOf(parentObj.author)
+                  : null;
+                return renderCommentRow(rep, idx < replies.length - 1, mention, highlightCommentId, true);
+              }).join('')}</div>`
+            : '';
+          return `<div class="comment-thread">${rHtml}${repliesHtml}</div>`;
+        }).join('');
+
+        if (highlightCommentId) {
+          const target = document.getElementById(`comment-${highlightCommentId}`);
+          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+
+      function renderCommentRow(c, drawLine, mentionUsername, highlightId, isReply = false) {
+        const a = c.author || {};
+        const handle = a.username ? `@${escapeHtml(a.username)}` : '';
+        const isHi = highlightId && String(c.id) === String(highlightId);
+        const bgStyle = isHi ? 'style="background:rgba(29,155,240,0.12);border-radius:10px;padding:6px;margin:-6px;"' : '';
+        const mentionHtml = mentionUsername ? `<span class="mention-tag">@${escapeHtml(mentionUsername)}</span> ` : '';
+        return `
+          <div id="comment-${escapeHtml(c.id)}" class="comment-row" ${bgStyle}>
+            <div class="thread-col">
+              ${renderAvatar(a, 'sm')}
+              ${drawLine ? '<div class="thread-line"></div>' : ''}
+            </div>
+            <div class="comment-content">
+              <div class="author-meta">
+                <span class="author-name" style="font-size:14px;">${escapeHtml(fullNameOf(a))}</span>
+                ${a.verified ? VERIFIED_ICON : ''}
+                ${handle ? `<span class="author-handle" style="font-size:13px;">${handle}</span>` : ''}
+                <span class="dot-sep">·</span>
+                <span class="time">${escapeHtml(formatTime(c.createdAt))}</span>
+              </div>
+              <div class="comment-text">${mentionHtml}${escapeHtml(c.text)}</div>
+              <button class="reply-trigger" type="button" data-action="reply" data-comment-id="${escapeHtml(c.id)}" data-reply-user="${escapeHtml(a.username || fullNameOf(a))}">
+                ${isReply ? 'Javob' : 'Javob yozish'}
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      async function submitComment(ev) {
+        ev.preventDefault();
+        if (!state.detailPostId || state.submittingComment) return;
+        const text = el.commentInput.value.trim();
+        if (!text) return;
+
+        state.submittingComment = true;
+        el.commentSubmitBtn.disabled = true;
+        el.commentSubmitBtn.textContent = '...';
+        try {
+          const data = await apiFetch(`/api/posts/${encodeURIComponent(state.detailPostId)}/comments`, {
+            method: 'POST',
+            body: JSON.stringify({ text, parentId: state.replyToCommentId })
+          });
+          state.comments.push(data.comment);
+          const post = state.postsMap.get(String(state.detailPostId));
+          if (post && typeof data.commentsCount === 'number') {
+            post.commentsCount = data.commentsCount;
+            syncPostMetricsInDOM(state.detailPostId);
+          }
+          el.commentInput.value = '';
+          el.commentInput.style.height = 'auto';
+          state.replyToCommentId = null;
+          el.replyBanner.hidden = true;
+          renderComments(data.comment.id);
+          haptic('success');
+        } catch (err) {
+          console.error('[U] Izoh yuborish xatosi:', err);
+          showToast(err.message || 'Izoh yuborilmadi', true);
+          haptic('error');
+        } finally {
+          state.submittingComment = false;
+          el.commentSubmitBtn.textContent = 'Yuborish';
+          el.commentSubmitBtn.disabled = !el.commentInput.value.trim();
+        }
+      }
+
+      /* ---------- Search ---------- */
+      let searchDebounce = null;
+      function scheduleSearch(q) {
+        state.searchQuery = q.trim();
+        clearTimeout(searchDebounce);
+        if (!state.searchQuery) {
+          el.searchResults.innerHTML = '<div class="state-box"><p>Qidirish uchun matn kiriting.</p></div>';
+          return;
+        }
+        searchDebounce = setTimeout(runSearch, 320);
+      }
+
+      async function runSearch() {
+        el.searchResults.innerHTML = skeletonHtml(3);
+        try {
+          const data = await apiFetch(`/api/search?q=${encodeURIComponent(state.searchQuery)}`);
+          state.searchResults = {
+            posts: Array.isArray(data.posts) ? data.posts : [],
+            users: Array.isArray(data.users) ? data.users : []
+          };
+          registerPosts(state.searchResults.posts);
+          renderSearchResults();
+        } catch (err) {
+          console.error('[U] Qidiruv xatosi:', err);
+          el.searchResults.innerHTML = `<div class="state-box"><p>${escapeHtml(err.message)}</p></div>`;
+        }
+      }
+
+      function renderSearchResults() {
+        if (!state.searchQuery) return;
+        if (state.searchTab === 'users') {
+          const users = state.searchResults.users;
+          if (!users.length) {
+            el.searchResults.innerHTML = '<div class="state-box"><p>Foydalanuvchilar topilmadi.</p></div>';
+            return;
+          }
+          el.searchResults.innerHTML = users.map((u) => {
+            const isMe = state.user && String(u.id) === String(state.user.id);
+            return `
+              <div class="user-row">
+                <div class="user-row-main" data-action="profile" data-user-id="${escapeHtml(u.id)}" style="cursor:pointer;">
+                  ${renderAvatar(u)}
+                  <div style="min-width:0;">
+                    <div style="display:flex;align-items:center;gap:4px;">
+                      <span class="author-name">${escapeHtml(fullNameOf(u))}</span>${u.verified ? VERIFIED_ICON : ''}
+                    </div>
+                    <div class="author-handle">${u.username ? `@${escapeHtml(u.username)}` : ''}</div>
+                  </div>
+                </div>
+                ${isMe ? '' : `<button class="btn-follow ${u.isFollowing ? 'following' : ''}" type="button" data-action="follow" data-user-id="${escapeHtml(u.id)}">${u.isFollowing ? 'Kuzatilmoqda' : 'Kuzatish'}</button>`}
+              </div>
+            `;
+          }).join('');
+        } else {
+          const posts = state.searchResults.posts;
+          if (!posts.length) {
+            el.searchResults.innerHTML = '<div class="state-box"><p>Postlar topilmadi.</p></div>';
+            return;
+          }
+          el.searchResults.innerHTML = posts.map((p) => buildPostCard(p)).join('');
+          observeCards(el.searchResults);
+        }
+      }
+
+      
+      /* ---------- Profile ---------- */
+      async function openProfile(userId = null) {
+        const targetId = userId ? String(userId) : String(state.user.id);
+        state.profileUserId = targetId;
+        state.profileTab = 'posts';
+        if (state.detailPostId) {
+          state.detailPostId = null;
+          el.detailView.hidden = true;
+        }
+        setTab('profile', false);
+        const isOwn = state.user && String(targetId) === String(state.user.id);
+        el.savedTabBtn.hidden = !isOwn;
+        document.querySelectorAll('[data-profile-tab]').forEach((b) => b.classList.toggle('active', b.dataset.profileTab === 'posts'));
+        el.profileHeader.innerHTML = skeletonHtml(1);
+        el.profileList.innerHTML = skeletonHtml(3);
+
+        try {
+          const data = await apiFetch(`/api/users/${encodeURIComponent(isOwn ? state.user.id : targetId)}`);
+          state.profileUser = data.user;
+          state.profileIsFollowing = Boolean(data.isFollowing);
+          renderProfileHeader();
+          await loadProfilePosts(true);
+        } catch (err) {
+          console.error('[U] Profil yuklash xatosi:', err);
+          el.profileHeader.innerHTML = `<div class="state-box"><p>${escapeHtml(err.message)}</p></div>`;
+          el.profileList.innerHTML = '';
+        }
+      }
+
+      function renderProfileHeader() {
+        const u = state.profileUser;
+        if (!u) return;
+        const isOwn = state.user && String(u.id) === String(state.user.id);
+        el.headerTitle.textContent = fullNameOf(u);
+        el.profileHeader.innerHTML = `
+          <div class="profile-card">
+            <div class="profile-top">
+              ${renderAvatar(u, 'lg')}
+              ${isOwn ? '' : `<button id="profileFollowBtn" class="btn-follow ${state.profileIsFollowing ? 'following' : ''}" type="button" data-action="follow" data-user-id="${escapeHtml(u.id)}">${state.profileIsFollowing ? 'Kuzatilmoqda' : 'Kuzatish'}</button>`}
+            </div>
+            <h2 class="profile-name">${escapeHtml(fullNameOf(u))}${u.verified ? VERIFIED_ICON : ''}</h2>
+            <div class="muted">${u.username ? `@${escapeHtml(u.username)}` : ''}</div>
+            ${u.bio ? `<p class="profile-bio">${escapeHtml(u.bio)}</p>` : ''}
+            <div class="profile-stats">
+              <span><strong>${formatCount(u.postsCount)}</strong> post</span>
+              <span><strong id="profileFollowersCount">${formatCount(u.followersCount)}</strong> obunachi</span>
+            </div>
+          </div>
+        `;
+      }
+
+      async function loadProfilePosts(reset = false) {
+        if (state.profileLoading || (!reset && !state.profileHasMore) || !state.profileUserId) return;
+        state.profileLoading = true;
+        if (reset) {
+          state.profileCursor = null;
+          state.profileHasMore = true;
+          el.profileList.innerHTML = skeletonHtml(3);
+        }
+        try {
+          const q = new URLSearchParams({ limit: '20' });
+          if (state.profileCursor) q.set('cursor', state.profileCursor);
+          const endpoint = state.profileTab === 'saved'
+            ? `/api/users/me/saved?${q.toString()}`
+            : `/api/users/${encodeURIComponent(state.profileUserId)}/posts?${q.toString()}`;
+          const data = await apiFetch(endpoint);
+          const items = Array.isArray(data.items) ? data.items : [];
+          registerPosts(items);
+          if (reset) {
+            state.profilePosts = items;
+            el.profileList.innerHTML = items.length
+              ? items.map((p) => buildPostCard(p)).join('')
+              : `<div class="state-box"><p>${state.profileTab === 'saved' ? 'Saqlangan postlar yo‘q.' : 'Hozircha postlar yo‘q.'}</p></div>`;
+          } else {
+            state.profilePosts.push(...items);
+            const frag = document.createElement('div');
+            frag.innerHTML = items.map((p) => buildPostCard(p)).join('');
+            while (frag.firstChild) el.profileList.appendChild(frag.firstChild);
+          }
+          observeCards(el.profileList);
+          state.profileCursor = data.nextCursor || null;
+          state.profileHasMore = Boolean(state.profileCursor);
+          el.profileSentinel.textContent = '';
+        } catch (err) {
+          console.error('[U] Profil postlari xatosi:', err);
+          showToast(err.message || 'Yuklashda xato', true);
+        } finally {
+          state.profileLoading = false;
+        }
+      }
+
+      async function toggleFollow(targetUserId, btnEl) {
+        const key = `follow:${targetUserId}`;
+        if (state.inFlight.has(key)) return;
+        state.inFlight.add(key);
+        btnEl.disabled = true;
+        try {
+          const data = await apiFetch(`/api/users/${encodeURIComponent(targetUserId)}/follow`, { method: 'POST' });
+          const following = Boolean(data.following);
+          btnEl.classList.toggle('following', following);
+          btnEl.textContent = following ? 'Kuzatilmoqda' : 'Kuzatish';
+          if (state.profileUser && String(state.profileUser.id) === String(targetUserId)) {
+            state.profileIsFollowing = following;
+            state.profileUser.followersCount = Number(data.followersCount) || 0;
+            const cnt = document.getElementById('profileFollowersCount');
+            if (cnt) cnt.textContent = formatCount(state.profileUser.followersCount);
+          }
+          haptic('light');
+        } catch (err) {
+          console.error('[U] Follow xatosi:', err);
+          showToast(err.message || 'Amal bajarilmadi', true);
+        } finally {
+          btnEl.disabled = false;
+          state.inFlight.delete(key);
+        }
+      }
+
+      /* ---------- Navigation & BackButton ---------- */
+      function setTab(tab, triggerLoad = true) {
+        state.activeTab = tab;
+        state.detailPostId = null;
+        el.detailView.hidden = true;
+        el.homeView.hidden = tab !== 'home';
+        el.searchView.hidden = tab !== 'search';
+        el.profileView.hidden = tab !== 'profile';
+
+        document.querySelectorAll('.nav-item[data-nav]').forEach((node) => {
+          node.classList.toggle('active', node.dataset.nav === tab);
+        });
+
+        if (tab === 'home') {
+          el.headerTitle.textContent = 'U';
+          el.headerBackBtn.hidden = true;
+        } else if (tab === 'search') {
+          el.headerTitle.textContent = 'Search';
+          el.headerBackBtn.hidden = true;
+        } else if (tab === 'profile') {
+          el.headerBackBtn.hidden = state.profileUserId && state.user && String(state.profileUserId) !== String(state.user.id) ? false : true;
+          if (triggerLoad) openProfile(state.user?.id);
+        }
+        syncBackButton();
+      }
+
+      function syncBackButton() {
+        const shouldShow =
+          el.confirmDialog.classList.contains('open') ||
+          el.composeSheet.classList.contains('open') ||
+          el.menuSheet.classList.contains('open') ||
+          Boolean(state.detailPostId) ||
+          state.activeTab !== 'home';
+
+        el.headerBackBtn.hidden = !(state.detailPostId || (state.activeTab === 'profile' && state.profileUserId && state.user && String(state.profileUserId) !== String(state.user.id)));
+        try {
+          if (tg?.isVersionAtLeast?.('6.1')) {
+            if (shouldShow) tg.BackButton.show();
+            else tg.BackButton.hide();
+          }
+        } catch (err) {
+          console.error('[U] BackButton xatosi:', err);
+        }
+      }
+
+      function handleBack() {
+        if (el.confirmDialog.classList.contains('open')) return closeDeleteDialog();
+        if (el.composeSheet.classList.contains('open')) return closeComposeSheet();
+        if (el.menuSheet.classList.contains('open')) return closeMenuSheet();
+        if (state.detailPostId) return closeDetail();
+        if (state.activeTab !== 'home') {
+          setTab('home');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+
+      /* ---------- Event Wiring ---------- */
+      el.authRetryBtn.addEventListener('click', bootstrap);
+      el.openComposeBtn.addEventListener('click', () => openComposeSheet(null));
+      el.headerBackBtn.addEventListener('click', handleBack);
+      el.cancelComposeBtn.addEventListener('click', closeComposeSheet);
+      el.submitComposeBtn.addEventListener('click', submitCompose);
+      el.composeInput.addEventListener('input', updateComposeState);
+      el.menuCancelBtn.addEventListener('click', () => closeMenuSheet());
+      el.menuEditBtn.addEventListener('click', () => openComposeSheet(state.menuPostId));
+      el.menuDeleteBtn.addEventListener('click', () => openDeleteDialog(state.menuPostId));
+      el.cancelDeleteBtn.addEventListener('click', closeDeleteDialog);
+      el.confirmDeleteBtn.addEventListener('click', confirmDeletePost);
+      el.overlay.addEventListener('click', () => {
+        if (el.confirmDialog.classList.contains('open')) closeDeleteDialog();
+        else if (el.composeSheet.classList.contains('open')) closeComposeSheet();
+        else if (el.menuSheet.classList.contains('open')) closeMenuSheet();
+      });
+
+      el.newPostsPill.addEventListener('click', () => {
+        if (state.pendingNewPosts.length) {
+          const batch = state.pendingNewPosts.splice(0);
+          state.posts.unshift(...batch);
+          el.feedList.insertAdjacentHTML('afterbegin', batch.map((p) => buildPostCard(p)).join(''));
+          observeCards(el.feedList);
+        }
+        el.newPostsPill.hidden = true;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+
+      el.commentInput.addEventListener('input', () => {
+        el.commentInput.style.height = 'auto';
+        el.commentInput.style.height = `${Math.min(el.commentInput.scrollHeight, 120)}px`;
+        el.commentSubmitBtn.disabled = state.submittingComment || !el.commentInput.value.trim();
+      });
+      el.commentForm.addEventListener('submit', submitComment);
+      el.cancelReplyBtn.addEventListener('click', () => {
+        state.replyToCommentId = null;
+        state.replyToUsername = '';
+        el.replyBanner.hidden = true;
+      });
+
+      el.searchInput.addEventListener('input', (ev) => scheduleSearch(ev.target.value));
+      document.querySelectorAll('[data-search-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.searchTab = btn.dataset.searchTab;
+          document.querySelectorAll('[data-search-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+          renderSearchResults();
+        });
+      });
+
+      document.querySelectorAll('[data-profile-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.profileTab = btn.dataset.profileTab;
+          document.querySelectorAll('[data-profile-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+          loadProfilePosts(true);
+        });
+      });
+
+      document.querySelectorAll('.bottom-nav button[data-nav]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.nav;
+          if (target === 'home' && state.activeTab === 'home' && !state.detailPostId) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+          }
+          setTab(target);
+        });
+      });
+
+      // Delegated clicks for posts, comments, profiles
+      document.addEventListener('click', (ev) => {
+        const actionEl = ev.target.closest('[data-action]');
+        if (!actionEl) return;
+        const action = actionEl.dataset.action;
+
+        if (action === 'retry-feed') return loadFeed(true);
+        if (action === 'like') {
+          ev.stopPropagation();
+          return toggleLike(actionEl.dataset.postId);
+        }
+        if (action === 'save') {
+          ev.stopPropagation();
+          return toggleSave(actionEl.dataset.postId);
+        }
+        if (action === 'share') {
+          ev.stopPropagation();
+          return sharePost(actionEl.dataset.postId);
+        }
+        if (action === 'comment') {
+          ev.stopPropagation();
+          if (state.detailPostId === actionEl.dataset.postId) el.commentInput.focus();
+          else openDetail(actionEl.dataset.postId, true);
+          return;
+        }
+        if (action === 'menu') {
+          ev.stopPropagation();
+          return openMenuSheet(actionEl.dataset.postId);
+        }
+        if (action === 'profile') {
+          ev.stopPropagation();
+          return openProfile(actionEl.dataset.userId);
+        }
+        if (action === 'follow') {
+          ev.stopPropagation();
+          return toggleFollow(actionEl.dataset.userId, actionEl);
+        }
+        if (action === 'reply') {
+          ev.stopPropagation();
+          state.replyToCommentId = actionEl.dataset.commentId;
+          state.replyToUsername = actionEl.dataset.replyUser || 'Foydalanuvchi';
+          el.replyBannerUser.textContent = `@${state.replyToUsername}`;
+          el.replyBanner.hidden = false;
+          el.commentInput.focus();
+          return;
+        }
+        if (action === 'open-detail' && !ev.target.closest('.action-btn')) {
+          return openDetail(actionEl.dataset.postId);
+        }
+      });
+
+      /* ---------- Bootstrap ---------- */
+      async function bootstrap() {
+        initTelegram();
+        const ok = await authenticate();
+        if (!ok) return;
+
+        const params = new URLSearchParams(window.location.search);
+        const postParam = params.get('post');
+        const commentParam = params.get('comment');
+        const profileParam = params.get('profile');
+        const composeParam = params.get('compose');
+
+        el.homeView.hidden = false;
+        await loadFeed(true);
+
+        if (postParam) {
+          await openDetail(postParam, false, commentParam || null);
+        } else if (profileParam) {
+          await openProfile(profileParam);
+        } else if (composeParam === '1') {
+          openComposeSheet(null);
+        }
+      }
+
+      bootstrap();
+    })();
+  </script>
+</body>
+</html>
